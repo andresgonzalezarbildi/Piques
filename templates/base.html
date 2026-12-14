@@ -6,7 +6,11 @@
   <meta name="theme-color" content="#F6F5F2">
   <title>{% block title %}Piques{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  {% if g.static_preview %}
+  <script defer src="{{ url_for('static', filename='preview.js') }}"></script>
+  {% else %}
   <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+  {% endif %}
 </head>
 <body>
 {% macro token() -%}<input type="hidden" name="csrf" value="{{ csrf }}">{%- endmacro %}
@@ -22,6 +26,9 @@
     <a class="brand" href="{{ url_for('offers') }}"><span class="mark" aria-hidden="true"><i class="arrow"></i></span>Piques<span class="brand-dot">.</span></a>
     <nav aria-label="Navegación principal">
       {{ nav('Ofertas', url_for('offers'), '⌕', request.endpoint in ['offers','detail','add_offer','search']) }}
+      {% if g.static_preview %}
+      {{ nav('Código en GitHub', 'https://github.com/andresgonzalezarbildi/Piques', '↗') }}
+      {% else %}
       {{ nav('Postulaciones', url_for('tracking',section='applications'), '▤', request.view_args.get('section') == 'applications') }}
       {{ nav('Networking', url_for('tracking',section='contacts'), '◎', request.view_args.get('section') == 'contacts') }}
       <span class="nav-separator"></span>
@@ -29,11 +36,12 @@
       {{ nav('Mi perfil', url_for('profile'), '♙', request.endpoint == 'profile') }}
       {{ nav('Historial', url_for('history'), '◷', request.endpoint == 'history') }}
       {{ nav('Importar / exportar', url_for('excel'), '⇄', request.endpoint == 'excel') }}
+      {% endif %}
     </nav>
     <div class="account">
       <span class="avatar">{{ (session.account or 'R')[0]|upper }}</span>
       <div><strong>{{ session.account }}</strong><small>{{ 'Datos de ejemplo' if is_demo else 'Sincroniza con Drive' }}</small></div>
-      <form method="post" action="{{ url_for('logout') }}">{{ token() }}<button type="submit" class="icon-button" title="Cerrar sesión" aria-label="Cerrar sesión"><span class="arrow" aria-hidden="true"></span></button></form>
+      {% if not g.static_preview %}<form method="post" action="{{ url_for('logout') }}">{{ token() }}<button type="submit" class="icon-button" title="Cerrar sesión" aria-label="Cerrar sesión"><span class="arrow" aria-hidden="true"></span></button></form>{% endif %}
     </div>
   </aside>
 {% endif %}

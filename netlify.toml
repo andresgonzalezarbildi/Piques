@@ -1,0 +1,6 @@
+[build]
+  command = "python -m pip install -r requirements.txt && python build_netlify.py"
+  publish = "dist"
+
+[build.environment]
+  PYTHON_VERSION = "3.12"

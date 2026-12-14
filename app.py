@@ -24,7 +24,7 @@ from tracking import CONTACT_FIELDS, APPLICATION_FIELDS, read_excel, write_excel
 
 
 load_dotenv()
-app = Flask(__name__)
+app = Flask(__name__, instance_path=os.getenv("PIQUES_INSTANCE_PATH") or None)
 instance = Path(app.instance_path)
 instance.mkdir(mode=0o700, parents=True, exist_ok=True)
 

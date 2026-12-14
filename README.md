@@ -8,7 +8,7 @@ I built Piques to keep job listings, application drafts and networking contacts 
 
 **Tech used:** Python, Flask, Jinja, HTML, CSS, Vanilla JavaScript, Google OAuth, Google Drive API, Gemini, openpyxl
 
-Gemini uses Google Search to discover listings with source links. Flask renders the dashboard and handles profile imports, saved searches, application drafts and Excel import and export. Google sign-in connects the account to its own JSON workspace in Drive. The demo uses fictional listings and runs locally without API credentials.
+Gemini uses Google Search to discover listings with source links. Flask renders the dashboard and handles profile imports, saved searches, application drafts and Excel import and export. Google sign-in connects the account to its own JSON workspace in Drive. The demo uses fictional listings and runs without API credentials.
 
 The listings show the source, workplace arrangement, location and any published closing date. Each card includes an actionable tip based on the listing and available profile information. The interface uses custom CSS, an Atlantic blue and warm stone palette, and locally hosted Plus Jakarta Sans and Inter fonts.
 
@@ -43,7 +43,13 @@ On macOS or Linux, use `python3 -m venv .venv` and `.venv/bin/python` for the la
 3. Set `GEMINI_API_KEY`. The configured model must support Google Search grounding and structured output. On first save, the app creates `Piques.json` in Drive. Existing Rumbo workspaces and Excel backups can still be opened.
 4. To enable direct mail, enable the Gmail API and set `PIQUES_GMAIL_SEND=1`. Sign in again and approve the send permission. With Gmail disabled, the composer can export an email draft with its PDF attachment.
 
-For a hosted instance, set `PUBLIC_URL` to the HTTPS origin, add its OAuth callback URL and set a stable random `SECRET_KEY`. Run `waitress-serve --listen=127.0.0.1:8000 app:app` behind the HTTPS proxy. Keep `instance/` private and persistent. The MVP is designed for a single server instance.
+## Deploy from GitHub
+
+Connect this repository to the existing Netlify site with **main** as the production branch. The root `netlify.toml` renders and publishes a static demo to `dist/` on each push. It includes sample offers, filters and listing details. Netlify builds the demo with Python and serves the resulting files.
+
+To host the full app, deploy the repository as a Docker web service using the included `Dockerfile`. It runs Waitress on `PORT` (default `8000`). Configure `PUBLIC_URL` with the actual HTTPS address of the Flask service and register its `/oauth/callback` URL in Google Cloud. Set a stable random `SECRET_KEY` and keep the instance directory on a private writable persistent volume. Set `PIQUES_INSTANCE_PATH` if the volume is mounted outside `/app/instance`. Configure Google credentials and the Gemini API key on that service.
+
+To use the Netlify address as the entry point for the full app, set `PIQUES_APP_URL` in Netlify's build environment to the HTTPS origin of the Flask service and rebuild. Netlify will redirect requests there. The app uses a single Flask server instance.
 
 **Current status** — The responsive demo and workbook round-trips were exercised locally. The Google integrations were tested with simulated API responses and require your own configuration for live use.
 
