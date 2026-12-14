@@ -11,7 +11,7 @@
     {% else %}
     <p>Encontrá llamados, revisá qué piden y decidí cómo postularte.</p>
     <a class="button accent" href="{{ url_for('search', rubro=filters.get('rubro','')) }}">Nueva búsqueda <span class="arrow" aria-hidden="true"></span></a>{% endif %}</div>
-    <div class="hero-art" aria-hidden="true"><span></span><span></span><span></span><b class="arrow"></b></div>
+    <div class="hero-art" aria-hidden="true"><span></span><span></span><span></span></div>
   </section>
   <section class="offers-body" aria-labelledby="results-title">
     <div class="section-line"><div><h2 id="results-title">Oportunidades</h2><p id="result-count" aria-live="polite">{{ jobs|length }} {{ 'oferta' if jobs|length == 1 else 'ofertas' }}{{ ' de ejemplo' if is_demo else '' }}</p></div>{% if not g.static_preview %}<a class="text-link" href="{{ url_for('categories') }}">Configurar rubros <span class="arrow" aria-hidden="true"></span></a>{% endif %}</div>
@@ -26,7 +26,7 @@
         <label><span>Modalidad</span><select name="mode">{{ options(modes, filters.get('mode'), 'Todas') }}</select></label>
         <label><span>Seniority</span><select name="level">{{ options(levels, filters.get('level'), 'Todos') }}</select></label>
         <label><span>Orden</span><select name="sort"><option value="encaje">Mejor encaje</option><option value="fecha" {% if filters.get('sort') == 'fecha' %}selected{% endif %}>Más recientes</option><option value="sueldo" {% if filters.get('sort') == 'sueldo' %}selected{% endif %}>Sueldo por moneda</option></select></label>
-        <button class="button dark" type="submit">Filtrar</button>
+        <button class="button filter-action" type="submit">Filtrar <span aria-hidden="true">→</span></button>
       </div>
       <details {% if filters.get('location') or filters.get('interest') or filters.get('since') or filters.get('currency') or filters.get('eligibility') or filters.get('tag') %}open{% endif %}>
         <summary>Más filtros</summary>

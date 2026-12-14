@@ -18,7 +18,7 @@
     <p>Guardá las ofertas que te interesan y llevá tus postulaciones y contactos en un solo lugar.</p>
     <div class="actions">
       {% if google_ready %}<a class="button dark" href="{{ url_for('login') }}">Continuar con Google <i class="arrow" aria-hidden="true"></i></a>{% endif %}
-      <form method="post" action="{{ url_for('demo') }}">{{ token() }}<button class="button {{ 'secondary' if google_ready else 'dark' }}">Entrar a la demo <i class="arrow" aria-hidden="true"></i></button></form>
+      {% if allow_demo %}<form method="post" action="{{ url_for('demo') }}">{{ token() }}<button class="button {{ 'secondary' if google_ready else 'dark' }}">Entrar a la demo <i class="arrow" aria-hidden="true"></i></button></form>{% endif %}
     </div>
     {% if not google_ready %}<p class="fine">El acceso con Google se habilita al configurar la aplicación.</p>{% endif %}
   </section>

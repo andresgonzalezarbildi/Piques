@@ -43,10 +43,11 @@ def local_secret():
 for key in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GEMINI_API_KEY", "GEMINI_MODEL", "PUBLIC_URL"):
     app.config[key] = os.getenv(key, "")
 app.config["GEMINI_MODEL"] = app.config["GEMINI_MODEL"] or "gemini-3.5-flash-lite"
-app.config["PUBLIC_URL"] = app.config["PUBLIC_URL"] or "http://localhost:5000"
+app.config["PUBLIC_URL"] = app.config["PUBLIC_URL"] or os.getenv("RENDER_EXTERNAL_URL") or "http://localhost:5000"
 app.config.update(SECRET_KEY=os.getenv("SECRET_KEY") or local_secret(), MAX_CONTENT_LENGTH=12 * 1024 * 1024,
                   SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=app.config["PUBLIC_URL"].startswith("https://"))
+app.config["PIQUES_ALLOW_DEMO"] = os.getenv("PIQUES_ALLOW_DEMO", "1") == "1"
 app.config["PIQUES_GMAIL_SEND"] = os.getenv("PIQUES_GMAIL_SEND", "0") == "1"
 lock = RLock()
 
@@ -92,6 +93,8 @@ def edit_state():
 
 @app.before_request
 def require_session():
+    if request.endpoint == "health":
+        return None
     if "csrf" not in session:
         session["csrf"] = secrets.token_hex(24)
     if request.method == "POST" and not secrets.compare_digest(session["csrf"], request.form.get("csrf", "")):
@@ -117,15 +120,22 @@ def too_big(_error):
     return render_template("forms.html", page="error", error="El archivo supera los 12 MB."), 413
 
 
+@app.get("/healthz")
+def health():
+    return {"status": "ok"}
+
+
 @app.get("/")
 def landing():
     if session.get("sid"):
         return redirect(url_for("offers"))
-    return render_template("forms.html", page="landing", google_ready=configured())
+    return render_template("forms.html", page="landing", google_ready=configured(), allow_demo=app.config["PIQUES_ALLOW_DEMO"])
 
 
 @app.post("/demo")
 def demo():
+    if not app.config["PIQUES_ALLOW_DEMO"]:
+        abort(404)
     if not session.get("sid"):
         session.update(mode="demo", sid=uuid4().hex, account="Modo demo")
     return redirect(url_for("offers"))

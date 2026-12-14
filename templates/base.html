@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#F6F5F2">
+  <meta name="theme-color" content="#101C38">
   <title>{% block title %}Piques{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
   {% if g.static_preview %}
@@ -26,9 +26,7 @@
     <a class="brand" href="{{ url_for('offers') }}"><span class="mark" aria-hidden="true"><i class="arrow"></i></span>Piques<span class="brand-dot">.</span></a>
     <nav aria-label="Navegación principal">
       {{ nav('Ofertas', url_for('offers'), '⌕', request.endpoint in ['offers','detail','add_offer','search']) }}
-      {% if g.static_preview %}
-      {{ nav('Código en GitHub', 'https://github.com/andresgonzalezarbildi/Piques', '↗') }}
-      {% else %}
+      {% if not g.static_preview %}
       {{ nav('Postulaciones', url_for('tracking',section='applications'), '▤', request.view_args.get('section') == 'applications') }}
       {{ nav('Networking', url_for('tracking',section='contacts'), '◎', request.view_args.get('section') == 'contacts') }}
       <span class="nav-separator"></span>

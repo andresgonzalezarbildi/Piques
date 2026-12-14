@@ -12,7 +12,7 @@ I built Piques to keep job listings, application drafts and networking contacts 
 
 Gemini uses Google Search to discover listings with source links. Flask renders the dashboard and handles profile imports, saved searches, application drafts and Excel import and export. Google sign-in connects the account to its own JSON workspace in Drive. The demo uses fictional listings and runs without API credentials.
 
-The listings show the source, workplace arrangement, location and any published closing date. Each card includes an actionable tip based on the listing and available profile information. The interface uses custom CSS, an Atlantic blue and warm stone palette, and locally hosted Plus Jakarta Sans and Inter fonts.
+The listings show the source, workplace arrangement, location and any published closing date. Each card includes an actionable tip based on the listing and available profile information. The interface uses custom CSS, a midnight blue and porcelain palette with vermilion actions, and locally hosted Plus Jakarta Sans and Inter fonts.
 
 ## Engineering Approach
 
@@ -45,13 +45,22 @@ On macOS or Linux, use `python3 -m venv .venv` and `.venv/bin/python` for the la
 3. Set `GEMINI_API_KEY`. The configured model must support Google Search grounding and structured output. On first save, the app creates `Piques.json` in Drive. Existing Rumbo workspaces and Excel backups can still be opened.
 4. To enable direct mail, enable the Gmail API and set `PIQUES_GMAIL_SEND=1`. Sign in again and approve the send permission. With Gmail disabled, the composer can export an email draft with its PDF attachment.
 
-## Deploy from GitHub
+## Deploy the Flask app on Render
 
-Connect this repository to the existing Netlify site with **main** as the production branch. The root `netlify.toml` renders and publishes a static demo to `dist/` on each push. It includes sample offers, filters and listing details. Netlify builds the demo with Python and serves the resulting files.
+[Deploy Piques on Render](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fandresgonzalezarbildi%2FPiques)
 
-To host the full app, deploy the repository as a Docker web service using the included `Dockerfile`. It runs Waitress on `PORT` (default `8000`). Configure `PUBLIC_URL` with the actual HTTPS address of the Flask service and register its `/oauth/callback` URL in Google Cloud. Set a stable random `SECRET_KEY` and keep the instance directory on a private writable persistent volume. Set `PIQUES_INSTANCE_PATH` if the volume is mounted outside `/app/instance`. Configure Google credentials and the Gemini API key on that service.
+The Blueprint creates a single **Free** Docker web service from `main`. It generates `SECRET_KEY`, sets the health check and disables demo sign-in on that service.
 
-To use the Netlify address as the entry point for the full app, set `PIQUES_APP_URL` in Netlify's build environment to the HTTPS origin of the Flask service and rebuild. Netlify will redirect requests there. The app uses a single Flask server instance.
+1. In Google Cloud, enable the Google Drive API and create a Web OAuth client. If the consent screen is in testing mode, add the Google account you plan to use as a test user.
+2. Open the Render link, connect your GitHub account, and supply `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GEMINI_API_KEY`. Keep these values in Render's environment settings.
+3. Copy the HTTPS URL assigned by Render. In the Google OAuth client, add that exact URL followed by `/oauth/callback` under **Authorized redirect URIs**. The app uses Render's public URL automatically. Set `PUBLIC_URL` explicitly when using a different public origin.
+4. Open the Render URL and sign in with Google. Drive stores the workspace. Google Search grounding through the selected Gemini model requires a Gemini project with a billing-enabled tier. You can still manually save offers and manage your applications with Google sign-in and Drive alone.
+
+Render's Free service can sleep and uses an ephemeral filesystem. After a restart or redeploy, you may need to sign in again. Your synced workspace stays in Google Drive. For a host with persistent disk, mount a private writable path for the instance directory and set `PIQUES_INSTANCE_PATH` to that absolute path.
+
+### Use the Netlify address
+
+The site's `netlify.toml` builds a sample-data preview from `main`. Once the Flask service is working, set `PIQUES_APP_URL` in Netlify's **build** environment to the Render HTTPS origin and redeploy. Netlify will redirect `unospiques.netlify.app` to the full app.
 
 **Current status** — The responsive demo and workbook round-trips were exercised locally. The Google integrations were tested with simulated API responses and require your own configuration for live use.
 
