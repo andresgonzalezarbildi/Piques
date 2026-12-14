@@ -1,0 +1,254 @@
+{% extends 'base.html' %}
+{% macro heading(title, subtitle='', parent='Tu espacio') %}
+<header class="page-top"><span>{{ parent }}</span><a href="{{ url_for('offers') }}" class="text-link">Ver ofertas <span class="arrow" aria-hidden="true"></span></a></header>
+<div class="page-heading"><h1>{{ title }}<span>.</span></h1>{% if subtitle %}<p>{{ subtitle }}</p>{% endif %}</div>
+{% endmacro %}
+{% macro input(name, label, value='', type='text', required=false) -%}
+<label>{{ label }}<input name="{{ name }}" type="{{ type }}" value="{{ value or '' }}" {% if required %}required{% endif %}></label>
+{%- endmacro %}
+{% macro textarea(name, label, value='', rows=4) -%}
+<label>{{ label }}<textarea name="{{ name }}" rows="{{ rows }}">{{ value or '' }}</textarea></label>
+{%- endmacro %}
+{% block title %}{{ {'landing':'Piques','profile':'Perfil','search':'Nueva búsqueda','history':'Historial','categories':'Rubros','tracking':'Registro','excel':'Importar / exportar','detail':'Oferta','mail':'Correo de postulación','add_offer':'Agregar oferta'}.get(page,'Piques') }} · Piques{% endblock %}
+{% block content %}
+{% if page == 'landing' %}
+  <section class="onboarding">
+    <div class="landing-brand"><span class="mark" aria-hidden="true"><i class="arrow"></i></span> Piques<span>.</span></div>
+    <h1>Tu búsqueda de empleo<span>.</span></h1>
+    <p>Guardá las ofertas que te interesan y llevá tus postulaciones y contactos en un solo lugar.</p>
+    <div class="actions">
+      {% if google_ready %}<a class="button dark" href="{{ url_for('login') }}">Continuar con Google <i class="arrow" aria-hidden="true"></i></a>{% endif %}
+      <form method="post" action="{{ url_for('demo') }}">{{ token() }}<button class="button {{ 'secondary' if google_ready else 'dark' }}">Entrar a la demo <i class="arrow" aria-hidden="true"></i></button></form>
+    </div>
+    {% if not google_ready %}<p class="fine">El acceso con Google se habilita al configurar la aplicación.</p>{% endif %}
+  </section>
+{% elif page == 'search' %}
+  {{ heading('Nueva búsqueda', 'Guardá los criterios y revisá después los resultados en tu historial.', 'Explorar / Nueva búsqueda') }}
+  <div class="form-split">
+    <form class="panel stack" method="post" data-busy data-search>{{ token() }}
+      <div class="field-grid">
+        <label>Rubro<select name="rubro">{% for id, group in state.rubros.items() %}<option value="{{ id }}" data-terms="{{ group.terms }}" data-preferences="{{ state.preferences.get('by_rubro',{}).get(id,{})|tojson|forceescape }}" {% if id == selected %}selected{% endif %}>{{ group.name }}</option>{% endfor %}</select></label>
+        <label>Estrategia<select name="strategy"><option value="directa">Por cargo</option><option value="habilidades" {% if pref.strategy == 'habilidades' %}selected{% endif %}>Por habilidades</option><option value="primer-empleo" {% if pref.strategy == 'primer-empleo' %}selected{% endif %}>Primer empleo</option></select></label>
+      </div>
+      {{ input('terms','Cargos o palabras clave',pref.terms if pref.rubro == selected else state.rubros.get(selected, {}).get('terms','')) }}
+      {{ input('skills','Habilidades a incluir en la consulta',pref.get('skills','')) }}
+      <div class="field-grid">
+        <label>Modalidad<select name="mode">{{ options(modes, pref.get('mode'), 'Cualquiera') }}</select></label>
+        <label>Antigüedad del aviso<select name="days" aria-label="Antigüedad del aviso">{{ options(['7','14','30'], pref.get('days','14')) }}</select></label>
+        {{ input('location','Ciudad o región de trabajo',pref.get('location','')) }}
+        {{ input('country','País desde el que trabajás',pref.get('country',state.profile.country)) }}
+        <label>Máximo de días presenciales por semana<input type="number" min="0" max="7" name="max_days" value="{{ pref.get('max_days','') }}"></label>
+      </div>
+      {{ textarea('instructions','Instrucciones adicionales',pref.get('instructions',''),3) }}
+      <div class="actions"><button class="button dark" data-progress="Buscando…">{{ 'Ejecutar búsqueda de ejemplo' if is_demo else 'Buscar con Gemini' }} <i class="arrow" aria-hidden="true"></i></button><a class="button secondary" target="_blank" rel="noopener noreferrer" href="https://www.linkedin.com/jobs/" data-linkedin>Buscar en LinkedIn <i class="arrow" aria-hidden="true"></i></a></div>
+    </form>
+    <aside class="panel support"><h2>Fuentes</h2><p>Google Search, páginas de empresas y resultados públicos de LinkedIn. También podés agregar un enlace directamente.</p>
+      <p class="fine">{{ 'Esta sesión usa datos ficticios.' if is_demo else 'Gemini usa tus criterios para buscar y tu resumen profesional para preparar el pique. El texto completo del CV se usa cuando pedís sugerencias desde una ficha.' }}</p>
+      <a class="text-link" href="{{ url_for('categories') }}">Editar reglas de seniority <i class="arrow" aria-hidden="true"></i></a></aside>
+  </div>
+{% elif page == 'profile' %}
+  {{ heading('Mi perfil','El perfil se usa para calcular coincidencias y preparar los borradores.') }}
+  <form class="panel stack narrow" method="post" enctype="multipart/form-data" data-busy>{{ token() }}
+    <div class="field-grid">{{ input('name','Nombre',profile.name) }}{{ input('target','Cargos de interés',profile.target) }}
+      {{ input('location','Ciudad o región',profile.location) }}{{ input('country','País de residencia',profile.country) }}</div>
+    {{ textarea('skills','Habilidades',profile.skills,3) }}{{ textarea('summary','Experiencia y notas',profile.summary,5) }}
+    <div class="subsection"><h2>Currículum</h2>
+      <label>Importar PDF o TXT<input type="file" name="cv_file" accept=".pdf,.txt"></label>
+      {% if profile.cv_name %}<p class="fine">{{ profile.cv_name }}</p>{% endif %}
+      {{ textarea('cv','Texto del CV',profile.cv,6) }}
+      <label class="check"><input type="checkbox" name="extract" value="1"> Completar campos vacíos con Gemini</label>
+    </div>
+    <div class="actions"><button class="button dark" data-progress="Guardando…">Guardar perfil</button></div>
+  </form>
+{% elif page == 'categories' %}
+  {{ heading('Rubros','Elegí qué niveles priorizar, incluir o excluir en cada rubro.') }}
+  <div class="category-grid">
+    {% for id, group in state.rubros.items() %}
+    <form class="panel stack" method="post">{{ token() }}<input type="hidden" name="id" value="{{ id }}">
+      <h2>{{ group.name }}</h2>
+      {{ input('name','Nombre',group.name,required=true) }}
+      {{ textarea('terms','Cargos y términos',group.terms,2) }}
+      <div class="levels">{% for level in levels %}<label>{{ level }}<select name="level_{{ loop.index0 }}">{{ options(rules, group.levels.get(level)) }}</select></label>{% endfor %}</div>
+      <button class="button secondary">Guardar rubro</button>
+    </form>
+    {% endfor %}
+    <form class="panel stack new-category" method="post">{{ token() }}
+      <h2>Nuevo rubro</h2>{{ input('name','Nombre',required=true) }}{{ textarea('terms','Cargos y términos','',2) }}
+      <div class="levels">{% for level in levels %}<label>{{ level }}<select name="level_{{ loop.index0 }}">{{ options(rules, 'Incluir') }}</select></label>{% endfor %}</div>
+      <button class="button dark">Crear rubro</button>
+    </form>
+  </div>
+{% elif page == 'detail' %}
+  <header class="page-top"><a href="{{ url_for('offers') }}" class="text-link">← Ofertas</a><span>{{ job.source }}</span></header>
+  <div class="page-heading"><div class="tags"><span class="tag">{{ job.seniority }}</span><span class="tag subtle">{{ job.status }}</span>{% for tag in job.tags %}<span class="tag amber">{{ tag }}</span>{% endfor %}</div>
+    <h1>{{ job.title }}<span>.</span></h1><p>{{ job.company }} · {{ job.mode }}{% if job.location %} · {{ job.location }}{% endif %}</p>
+  </div>
+  <div class="form-split detail-grid">
+    <div class="stack">
+      <section class="panel stack">
+        <div class="quick-tip detail-tip"><strong>El pique</strong><p>{{ tip }}</p></div><div class="section-line"><h2>Requisitos y encaje</h2>{% if match is not none %}<span class="fit">{{ match }}% coincidencia textual</span>{% endif %}</div>
+        {% if job.inferred %}<p><strong>Nivel estimado</strong> {{ job.inferred }}{% if job.reason %} · {{ job.reason }}{% endif %}</p>{% endif %}
+        {% if job.tag_reason %}<p class="fine">{{ job.tag_reason }}</p>{% endif %}
+        {% if checks %}
+        <div class="req-list">{% for check in checks %}<div><strong>{{ check.text }}</strong><span>{{ check.type }} · {{ check.evidence }}</span></div>{% endfor %}</div>
+        {% else %}<p>No hay requisitos registrados para esta oferta.</p>{% endif %}
+        {% if job.description %}<details><summary>Descripción</summary><p class="pre-line">{{ job.description }}</p></details>{% endif %}
+        {% if job.sources %}<details><summary>Fuentes de la búsqueda</summary><ul>{% for source in job.sources %}<li><a class="text-link break" href="{{ source }}" target="_blank" rel="noopener noreferrer">{{ source }}</a></li>{% endfor %}</ul></details>{% endif %}
+      </section>
+      <section class="panel stack">
+        <h2>CV y mensaje</h2>
+        <form method="post" data-busy>{{ token() }}<input type="hidden" name="action" value="draft"><button class="button secondary" data-progress="Preparando…">{{ 'Regenerar borrador' if job.draft else 'Preparar borrador' }} <i class="arrow" aria-hidden="true"></i></button></form>
+        {% if job.draft %}
+        <form method="post" class="stack">{{ token() }}<input type="hidden" name="action" value="save-draft">
+          {{ textarea('fit','Evaluación de encaje',job.draft.fit,3) }}
+          {{ textarea('cv','Sugerencias para el CV',job.draft.cv,4) }}
+          {{ textarea('message','Mensaje de postulación',job.draft.message,5) }}
+          <div class="actions"><button class="button dark">Guardar borrador</button></div>
+        </form>
+        {% endif %}
+      </section>
+    </div>
+    <aside class="panel stack support">
+      <h2>Seguimiento</h2>
+      <dl>
+        <dt>Publicación</dt><dd>{{ job.date or 'Sin fecha' }}</dd>
+        {% if closing %}<dt>Plazo del llamado</dt><dd><span class="tag amber">{{ closing }}</span></dd>{% endif %}
+        <dt>Compatibilidad geográfica</dt><dd>{{ job.eligibility }}</dd>
+        {% if job.mode == 'Híbrido' %}<dt>Presencialidad</dt><dd>{{ job.onsite_days if job.onsite_days is not none else 'A confirmar' }}</dd>{% endif %}
+        <dt>Sueldo</dt><dd>{{ job.salary or 'Sin dato' }}{% if job.salary %} · {{ job.salary_type }}{% endif %}{% if job.salary_source %} · <a class="text-link" href="{{ job.salary_source }}" target="_blank" rel="noopener noreferrer">Fuente <i class="arrow" aria-hidden="true"></i></a>{% endif %}</dd>
+      </dl>
+      {% if job.apply_url or job.url %}<a href="{{ job.apply_url or job.url }}" class="button dark" target="_blank" rel="noopener noreferrer">Abrir aviso <i class="arrow" aria-hidden="true"></i></a>{% endif %}
+      <a class="button {{ 'dark' if job.contact_email else 'secondary' }}" href="{{ url_for('application_mail',identifier=job.id) }}">Preparar correo <i class="arrow" aria-hidden="true"></i></a>
+      <form method="post">{{ token() }}<input type="hidden" name="action" value="track"><button class="button secondary">Registrar postulación</button></form>
+      <form class="stack" method="post">{{ token() }}<input type="hidden" name="action" value="save">
+        <label>Interés<select name="interest">{{ options(interests,job.interest) }}</select></label>
+        {{ textarea('note','Notas',job.note,4) }}
+        <fieldset class="check-group"><legend>Etiquetas</legend>{% for tag in tags %}<label class="check"><input type="checkbox" name="tags" value="{{ tag }}" {% if tag in job.tags %}checked{% endif %}> {{ tag }}</label>{% endfor %}</fieldset>
+        {{ textarea('tag_reason','Motivo de las etiquetas',job.tag_reason,2) }}
+        <button class="button secondary">Guardar seguimiento</button>
+      </form>
+    </aside>
+  </div>
+{% elif page == 'mail' %}
+  {{ heading('Correo de postulación', job.title + ' · ' + job.company, 'Ofertas / Postulación') }}
+  <form class="panel stack narrow" method="post" enctype="multipart/form-data">{{ token() }}
+    {{ input('recipient','Para',values.recipient,'email',true) }}
+    {{ input('subject','Asunto',values.subject,required=true) }}
+    <label>Mensaje<textarea name="body" rows="8" required>{{ values.body }}</textarea></label>
+    <label>Adjuntar el CV en PDF<input type="file" name="attachment" accept="application/pdf,.pdf"></label>
+    {% if job.mail_subject %}<p class="fine">Asunto indicado en el aviso: {{ job.mail_subject }}</p>{% endif %}
+    {% if can_send %}
+      <label class="check"><input type="checkbox" name="confirm" value="yes"> Revisé el destinatario, el mensaje y el PDF.</label>
+    {% else %}
+      <p class="fine">Descargá el borrador con el adjunto para abrirlo en tu cliente de correo.</p>
+    {% endif %}
+    <div class="actions">
+      {% if can_send %}<button class="button success" name="action" value="send">Enviar postulación</button>{% endif %}
+      <button class="button secondary" name="action" value="download">Descargar borrador .eml</button>
+      <a class="text-link" href="{{ url_for('detail',identifier=job.id) }}">Volver al aviso</a>
+    </div>
+  </form>
+{% elif page == 'add_offer' %}
+  {{ heading('Agregar oferta','Guardá un aviso que encontraste en LinkedIn u otra página.') }}
+  {% set raw = raw|default({}) %}
+  <form class="panel stack narrow" method="post">{{ token() }}
+    {{ input('url','Enlace al aviso',raw.get('url'),'url',true) }}
+    <div class="field-grid">{{ input('title','Cargo',raw.get('title'),required=true) }}{{ input('company','Empresa',raw.get('company'),required=true) }}
+      <label>Rubro<select name="rubro">{% for id, group in state.rubros.items() %}<option value="{{ id }}">{{ group.name }}</option>{% endfor %}</select></label>
+      {{ input('location','Ciudad o región',raw.get('location')) }}{{ input('date','Fecha de publicación',raw.get('date'),'date') }}
+      <label>Modalidad<select name="mode">{{ options(modes,raw.get('mode','Sin indicar')) }}</select></label>
+      <label>Seniority<select name="seniority">{{ options(levels,raw.get('seniority','Sin especificar')) }}</select></label>{{ input('kind','Tipo de puesto',raw.get('kind')) }}
+    </div>
+    <details><summary>Cierre y postulación por correo</summary>
+      <div class="field-grid spaced">
+        {{ input('deadline','Fecha de cierre',raw.get('deadline'),'date') }}
+        {{ input('deadline_time','Hora local de cierre',raw.get('deadline_time'),'time') }}
+        {{ input('contact_email','Correo que indica el aviso',raw.get('contact_email'),'email') }}
+        {{ input('mail_subject','Asunto o referencia exacta',raw.get('mail_subject')) }}
+      </div>
+    </details>
+    <details><summary>Ubicación, sueldo y etiquetas</summary>
+      <div class="field-grid compact spaced">
+        <label>Compatibilidad geográfica<select name="eligibility">{{ options(['Compatible','Por confirmar','Incompatible'],raw.get('eligibility','Por confirmar')) }}</select></label>
+        <label>Días presenciales por semana<input type="number" min="0" max="7" name="onsite_days" value="{{ raw.get('onsite_days') if raw.get('onsite_days') is not none else '' }}"></label>
+        {{ input('salary','Sueldo o rango',raw.get('salary')) }}
+        <label>Origen del sueldo<select name="salary_type">{{ options(['Sin dato','Publicado','Estimado','Laudo'],raw.get('salary_type','Sin dato')) }}</select></label>
+        {{ input('salary_source','Fuente de la estimación o del laudo',raw.get('salary_source'),'url') }}
+        <label>Moneda<select name="currency">{{ options(['UYU','USD','EUR','ARS','BRL'],raw.get('currency'),'Elegí la moneda') }}</select></label>
+        <label>Mínimo mensual<input type="number" min="0" step="0.01" name="salary_value" value="{{ raw.get('salary_value') or '' }}"></label>
+        {{ textarea('tag_reason','Motivo de las etiquetas',raw.get('tag_reason'),2) }}
+      </div>
+      <fieldset class="check-group spaced"><legend>Etiquetas</legend>{% for tag in tags %}<label class="check"><input type="checkbox" name="tags" value="{{ tag }}" {% if tag in raw.get('tags',[]) %}checked{% endif %}> {{ tag }}</label>{% endfor %}</fieldset>
+    </details>
+    {{ textarea('requirements','Requisitos, uno por línea',raw.get('requirements_text')) }}{{ textarea('description','Descripción',raw.get('description'),5) }}
+    <div class="actions"><button class="button dark">Guardar oferta</button></div>
+  </form>
+{% elif page == 'tracking' %}
+  {% set contacts = section == 'contacts' %}
+  {{ heading('Networking' if contacts else 'Postulaciones', 'Llevá registro de tus contactos y próximos pasos.' if contacts else 'Registrá tus candidaturas y revisá los próximos pasos.') }}
+  <div class="form-split tracker">
+    <section class="panel stack">
+      <div class="section-line"><h2>{{ 'Contactos' if contacts else 'Candidaturas' }} <span class="count">{{ records|length }}</span></h2></div>
+      <form class="inline-filter" method="get"><input aria-label="Buscar registros" name="q" type="search" placeholder="Buscar registros" value="{{ request.args.get('q','') }}"><button class="button secondary">Buscar</button></form>
+      {% if records %}
+      <div class="record-list">
+        {% for id, entry in records.items() %}
+        <a class="record" href="{{ url_for('tracking', section=section, edit=id, q=request.args.get('q','')) }}">
+          <span class="monogram tone-{{ loop.index0 % 4 }}">{{ (entry.name if contacts else entry.company)[:2]|upper }}</span>
+          <span><strong>{{ entry.name if contacts else (entry.role or entry.company) }}</strong><small>{{ (entry.company or entry.event) if contacts else entry.company }}</small></span>
+          {% if entry.follow_up or entry.status %}<span class="tag subtle">{{ (entry.follow_up or '') if contacts else (entry.status or '') }}</span>{% endif %}
+          <span class="record-arrow arrow" aria-hidden="true"></span>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}<p class="fine">No hay registros para mostrar. Podés agregar uno acá o importar tu planilla.</p>{% endif %}
+      <a class="text-link" href="{{ url_for('excel') }}">Importar Excel <i class="arrow" aria-hidden="true"></i></a>
+    </section>
+    <form class="panel stack" method="post">{{ token() }}
+      <div class="section-line"><h2>{{ 'Editar registro' if item else ('Nuevo contacto' if contacts else 'Nueva postulación') }}</h2>{% if item %}<a class="text-link" href="{{ url_for('tracking',section=section) }}">Crear otro</a>{% endif %}</div>
+      {% if item %}<input type="hidden" name="id" value="{{ request.args.get('edit','') }}">{% endif %}
+      <div class="field-grid">
+        {% for name, label in fields %}
+          {% if name in ['spark','notes'] %}{{ textarea(name,label,item.get(name),2) }}
+          {% elif name == 'status' %}
+          {% set statuses = ['Por postular','Postulada','En contacto','En entrevista','Oferta','Rechazada','Retirada'] %}
+          <label>{{ label }}<select name="status">{{ options(statuses + ([item.status] if item.status and item.status not in statuses else []),item.get(name,'Por postular')) }}</select></label>
+          {% else %}{{ input(name,label,item.get(name),'date' if name in ['date','added','sent','coffee_date','interview'] and (not item.get(name) or item.get(name)|length == 10) else 'text', (contacts and name == 'name') or (not contacts and name == 'company')) }}
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% if safe_url(item.get('url')) %}<a href="{{ item.url }}" class="text-link" target="_blank" rel="noopener noreferrer">Abrir aviso <i class="arrow" aria-hidden="true"></i></a>{% endif %}
+      <div class="actions"><button class="button dark">Guardar registro</button></div>
+    </form>
+  </div>
+{% elif page == 'history' %}
+  {{ heading('Historial','Revisá los criterios, las fuentes y los resultados de cada búsqueda.') }}
+  <div class="stack narrow">
+    {% for run in state.runs|reverse %}
+    <details class="panel history">
+      <summary><strong>{{ state.rubros.get(run.filters.rubro, {}).get('name','Búsqueda') }}</strong> · {{ run.at[:16]|replace('T',' ') }} · {{ run.results|length }} ofertas</summary>
+      <p>{{ run.filters.terms }}{% if run.filters.location %} · {{ run.filters.location }}{% endif %} · {{ run.model }}</p>
+      <p class="fine">Versión del prompt {{ run.version }}</p>
+      <p class="pre-line">{{ run.prompt }}</p>
+      {% if run.suggestions %}<iframe class="suggestions" title="Búsquedas relacionadas de Google" src="{{ url_for('suggestions',identifier=run.id) }}" sandbox="allow-popups" loading="lazy"></iframe>{% endif %}
+      <ul>{% for result in run.results %}{% if result.id in state.jobs %}<li><a class="text-link" href="{{ url_for('detail',identifier=result.id) }}">{{ result.title }} · {{ result.company }}</a></li>{% endif %}{% endfor %}</ul>
+    </details>
+    {% else %}<div class="empty"><h2>Todavía no hay búsquedas</h2><a href="{{ url_for('search') }}" class="button dark">Nueva búsqueda <i class="arrow" aria-hidden="true"></i></a></div>{% endfor %}
+  </div>
+{% elif page == 'excel' %}
+  {{ heading('Importar y exportar','Abrí un respaldo de Piques o importá tu planilla de networking.') }}
+  <div class="form-split">
+    <form class="panel stack" method="post" enctype="multipart/form-data">{{ token() }}
+      <h2>Importar Excel</h2><p>Si tu planilla tiene las pestañas Networking y HITLIST, se importan los contactos y las postulaciones.</p>
+      <label>Archivo .xlsx<input type="file" name="file" accept=".xlsx" required></label>
+      <div class="actions"><button class="button dark">Importar y combinar</button></div>
+    </form>
+    <section class="panel stack support"><h2>Exportar Excel</h2><p>Incluye perfil y CV, rubros, ofertas, contactos, postulaciones, borradores, historial y preferencias.</p><a href="{{ url_for('excel',download=1) }}" class="button secondary">Descargar Excel ↓</a></section>
+  </div>
+{% elif page == 'error' %}
+  <section class="panel stack narrow"><h1>No se pudo completar</h1><p>{{ error }}</p>
+    {% if session.sid %}<div class="actions"><a href="{{ url_for('offers') }}" class="button secondary">Volver a ofertas</a>{% if not is_demo %}<a href="{{ url_for('login') }}" class="button dark">Volver a conectar Google</a>{% endif %}</div>
+    {% else %}<a href="{{ url_for('landing') }}" class="button secondary">Volver al inicio</a>{% endif %}
+  </section>
+{% endif %}
+{% endblock %}

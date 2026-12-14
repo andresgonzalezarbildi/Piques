@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F6F5F2">
+  <title>{% block title %}Piques{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+{% macro token() -%}<input type="hidden" name="csrf" value="{{ csrf }}">{%- endmacro %}
+{% macro options(values, selected, empty=none) -%}
+  {% if empty is not none %}<option value="">{{ empty }}</option>{% endif %}
+  {% for value in values %}<option{% if selected == value %} selected{% endif %}>{{ value }}</option>{% endfor %}
+{%- endmacro %}
+{% macro nav(label, target, icon, active=false) -%}
+  <a href="{{ target }}" class="nav-link{% if active %} active{% endif %}"{% if active %} aria-current="page"{% endif %}><span class="nav-icon" aria-hidden="true">{{ icon }}</span>{{ label }}</a>
+{%- endmacro %}
+{% if session.sid %}
+  <aside class="rail">
+    <a class="brand" href="{{ url_for('offers') }}"><span class="mark" aria-hidden="true"><i class="arrow"></i></span>Piques<span class="brand-dot">.</span></a>
+    <nav aria-label="Navegación principal">
+      {{ nav('Ofertas', url_for('offers'), '⌕', request.endpoint in ['offers','detail','add_offer','search']) }}
+      {{ nav('Postulaciones', url_for('tracking',section='applications'), '▤', request.view_args.get('section') == 'applications') }}
+      {{ nav('Networking', url_for('tracking',section='contacts'), '◎', request.view_args.get('section') == 'contacts') }}
+      <span class="nav-separator"></span>
+      {{ nav('Rubros', url_for('categories'), '▥', request.endpoint == 'categories') }}
+      {{ nav('Mi perfil', url_for('profile'), '♙', request.endpoint == 'profile') }}
+      {{ nav('Historial', url_for('history'), '◷', request.endpoint == 'history') }}
+      {{ nav('Importar / exportar', url_for('excel'), '⇄', request.endpoint == 'excel') }}
+    </nav>
+    <div class="account">
+      <span class="avatar">{{ (session.account or 'R')[0]|upper }}</span>
+      <div><strong>{{ session.account }}</strong><small>{{ 'Datos de ejemplo' if is_demo else 'Sincroniza con Drive' }}</small></div>
+      <form method="post" action="{{ url_for('logout') }}">{{ token() }}<button type="submit" class="icon-button" title="Cerrar sesión" aria-label="Cerrar sesión"><span class="arrow" aria-hidden="true"></span></button></form>
+    </div>
+  </aside>
+{% endif %}
+<main id="contenido" class="{{ 'workspace' if session.sid else 'public' }}">
+  {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>
