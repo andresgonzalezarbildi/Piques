@@ -4,6 +4,8 @@
 
 I built Piques to keep job listings, application drafts and networking contacts in one place. The initial search categories cover software development, data and automation, with editable categories and seniority rules for other roles. The interface uses Rioplatense Spanish and works on desktop and mobile browsers.
 
+**Live demo:** [unospiques.netlify.app](https://unospiques.netlify.app/)
+
 ## How It's Made
 
 **Tech used:** Python, Flask, Jinja, HTML, CSS, Vanilla JavaScript, Google OAuth, Google Drive API, Gemini, openpyxl
