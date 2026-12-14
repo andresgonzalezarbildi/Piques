@@ -30,7 +30,7 @@ def choice(value, options, default):
 
 
 def default_state(demo=False):
-    profile = {key: "" for key in ("name", "skills", "summary", "target", "cv", "cv_name")}
+    profile = {key: "" for key in ("name", "skills", "summary", "target", "cv", "cv_name", "seniority", "work_mode")}
     profile.update(location="Maldonado, Uruguay" if demo else "", country="Uruguay" if demo else "")
     rubros = {}
     for key, name, terms in [
@@ -120,6 +120,8 @@ def upsert(state, raw, rubro):
         "currency": string("currency", 3).upper(), "salary_source": salary_source, "requirements": requirements,
         "tags": list(dict.fromkeys(tag for tag in tags if tag in DETAIL_TAGS)), "tag_reason": string("tag_reason", 600),
         "kind": string("kind"), "description": string("description", 12000), "demo": bool(raw.get("demo")),
+        "ai_score": raw["ai_score"] if type(raw.get("ai_score")) is int and 0 <= raw["ai_score"] <= 100 else None,
+        "ai_reason": string("ai_reason", 260),
         "tip": string("tip", 220) or previous.get("tip", ""),
         "deadline": str(parsed_deadline) if (parsed_deadline := day(raw.get("deadline"))) else "",
         "deadline_time": string("deadline_time", 5) if re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", string("deadline_time")) else "",

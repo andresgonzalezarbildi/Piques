@@ -25,7 +25,7 @@
   <aside class="rail">
     <a class="brand" href="{{ url_for('offers') }}"><span class="mark" aria-hidden="true"><i class="arrow"></i></span>Piques<span class="brand-dot">.</span></a>
     <nav aria-label="Navegación principal">
-      {{ nav('Ofertas', url_for('offers'), '⌕', request.endpoint in ['offers','detail','add_offer','search']) }}
+      {{ nav('Ofertas', url_for('offers'), '⌕', request.endpoint in ['offers','detail','search']) }}
       {% if not g.static_preview %}
       {{ nav('Postulaciones', url_for('tracking',section='applications'), '▤', request.view_args.get('section') == 'applications') }}
       {{ nav('Networking', url_for('tracking',section='contacts'), '◎', request.view_args.get('section') == 'contacts') }}

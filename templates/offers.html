@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Ofertas · Piques{% endblock %}
 {% block content %}
-  <header class="page-top"><span>Explorar <b aria-hidden="true">/</b> Ofertas</span>{% if not g.static_preview %}<a href="{{ url_for('add_offer') }}" class="button secondary">+ Agregar enlace</a>{% endif %}</header>
+  <header class="page-top"><span>Explorar <b aria-hidden="true">/</b> Ofertas</span></header>
   <section class="hero">
     <div class="hero-content"><p class="hero-kicker"><i></i> {{ 'MODO DEMO' if is_demo else 'BUSCADOR DE EMPLEO' }}</p>
     <h1>Piques de laburo<span>.</span></h1>
@@ -53,7 +53,7 @@
           {% if job.closing %}<span class="tag amber deadline">{{ job.closing }}</span>{% endif %}
           {% if job.tags or job.interest != 'Sin marcar' %}<div class="tags">{% for tag in job.tags %}<span class="tag amber">{{ tag }}</span>{% endfor %}{% if job.interest != 'Sin marcar' %}<span class="tag">{{ job.interest }}</span>{% endif %}</div>{% endif %}
           <footer class="card-foot">
-            <span class="fit" title="Coincidencias textuales ponderadas con el perfil">{{ (job.match|string + '% encaje') if job.match is not none else 'Encaje pendiente' }}</span>
+            <span class="fit" title="{{ 'Evaluación del modelo sobre las preferencias y el aviso' if job.ai_score is defined and job.ai_score is not none else 'Coincidencias textuales ponderadas con el perfil' }}">{{ (job.ai_score|string + '% encaje IA') if job.ai_score is defined and job.ai_score is not none else (job.match|string + '% encaje textual') if job.match is not none else 'Encaje pendiente' }}</span>
             <span class="salary-brief">{% if job.salary %}<strong>{{ job.salary }}</strong><small>{{ 'Sueldo publicado' if job.salary_type == 'Publicado' else ('Referencia de laudo' if job.salary_type == 'Laudo' else 'Estimación con fuente') }}</small>{% else %}<small>Sueldo sin dato</small>{% endif %}</span>
             <a href="{{ url_for('detail', identifier=job.id) }}" class="round-link" aria-label="Ver {{ job.title }}"><i class="arrow" aria-hidden="true"></i></a>
           </footer>

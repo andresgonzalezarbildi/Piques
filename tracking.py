@@ -29,7 +29,7 @@ OFFER_FIELDS = ("title", "company", "url", "apply_url", "source", "sources", "lo
                 "date", "onsite_days", "seniority", "inferred", "reason", "status", "salary", "salary_type",
                 "salary_value", "currency", "salary_source", "requirements", "tags", "tag_reason", "kind", "description",
                 "demo", "rubros", "interest", "note", "draft")
-EXTRA_OFFER_FIELDS = ("tip", "deadline", "deadline_time", "contact_email", "mail_subject")
+EXTRA_OFFER_FIELDS = ("tip", "deadline", "deadline_time", "contact_email", "mail_subject", "ai_score", "ai_reason")
 PROFILE_FIELDS = tuple(default_state()["profile"])
 SHEETS = {
     "Perfil": ("profile", [(k, k) for k in PROFILE_FIELDS]),
@@ -156,7 +156,8 @@ def import_backup(workbook):
             continue
         rows = iter(workbook[title].iter_rows(max_col=len(fields) + 1, values_only=True))
         header = list(next(rows, ()))
-        if "ID" not in header or any(label not in header for field, label in fields if key != "jobs" or field not in EXTRA_OFFER_FIELDS):
+        optional = EXTRA_OFFER_FIELDS if key == "jobs" else ("seniority", "work_mode") if key == "profile" else ()
+        if "ID" not in header or any(label not in header for field, label in fields if field not in optional):
             raise ValueError(f"Faltan encabezados en {title}.")
         positions = [(field, header.index(label)) for field, label in fields if label in header]
         records = {}
@@ -196,7 +197,10 @@ def import_backup(workbook):
                 record["sources"] = [link for item in record["sources"] if (link := safe_url(item))]
                 record["draft"] = record["draft"] if isinstance(record["draft"], dict) else {}
                 for field in ("title", "company", "location", "date", "mode", "seniority", "interest", "currency", *EXTRA_OFFER_FIELDS):
-                    record[field] = string(record.get(field))
+                    if field != "ai_score":
+                        record[field] = string(record.get(field))
+                score = record.get("ai_score")
+                record["ai_score"] = score if type(score) is int and 0 <= score <= 100 else None
                 record["contact_email"] = valid_email(record["contact_email"])
                 if type(record["salary_value"]) not in {int, float}:
                     record["salary_value"] = None

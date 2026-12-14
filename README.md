@@ -8,9 +8,9 @@ I built Piques to keep job listings, application drafts and networking contacts 
 
 ## How It's Made
 
-**Tech used:** Python, Flask, Jinja, HTML, CSS, Vanilla JavaScript, Google OAuth, Google Drive API, Gemini, openpyxl
+**Tech used:** Python, Flask, Jinja, HTML, CSS, Vanilla JavaScript, Google OAuth, Google Drive API, Ashby, Lever, Groq, openpyxl
 
-Users can open a regular Google search without an API key. Gemini can also discover listings with source links using the signed-in user's own API key. Flask renders the dashboard and handles profile imports, saved searches, application drafts and Excel import and export. Google sign-in connects the account to its own JSON workspace in Drive. The demo uses fictional listings and runs without API credentials.
+Flask reads public Ashby and Lever job boards, filters their official listings against the search and saves the results automatically. A server-side language model can review the leading matches, explain the fit and suggest a next step. Google sign-in connects each user to their own JSON workspace in Drive. The demo uses fictional listings.
 
 The listings show the source, workplace arrangement, location and any published closing date. Each card includes an actionable tip based on the listing and available profile information. The interface uses custom CSS, a midnight blue and porcelain palette with vermilion actions, and locally hosted Plus Jakarta Sans and Inter fonts.
 
@@ -42,7 +42,7 @@ On macOS or Linux, use `python3 -m venv .venv` and `.venv/bin/python` for the la
 
 1. Copy `.env.example` to `.env` and enable the Google Drive API in your Google Cloud project.
 2. Create a Web OAuth client. Add `http://localhost:5000/oauth/callback` as an authorized redirect URI and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Add your account as a test user if the OAuth app is in testing mode.
-3. Open **Nueva búsqueda** after signing in. Use **Buscar en Google** or enter your personal key from [Google AI Studio](https://aistudio.google.com/apikey) to use Gemini. On first save, the app creates `Piques.json` in Drive. Existing Rumbo workspaces and Excel backups can still be opened.
+3. Open **Mi perfil** after signing in. Upload a PDF or TXT and choose **Guardar y buscar ofertas**. Piques reads the document locally and selects matching roles and skills from the catalog. On first save, it creates `Piques.json` in Drive. Existing Rumbo workspaces and Excel backups can still be opened.
 4. To enable direct mail, enable the Gmail API and set `PIQUES_GMAIL_SEND=1`. Sign in again and approve the send permission. With Gmail disabled, the composer can export an email draft with its PDF attachment.
 
 ## Deploy the Flask app on Render
@@ -54,9 +54,13 @@ The Blueprint creates a single **Free** Docker web service from `main`. It gener
 1. In Google Cloud, enable the Google Drive API and create a Web OAuth client. If the consent screen is in testing mode, add the Google account you plan to use as a test user.
 2. Open the Render link, connect your GitHub account, and supply `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in Render's environment settings.
 3. Copy the HTTPS URL assigned by Render. In the Google OAuth client, add that exact URL followed by `/oauth/callback` under **Authorized redirect URIs**. The app uses Render's public URL automatically. Set `PUBLIC_URL` explicitly when using a different public origin.
-4. Open the Render URL and sign in with Google. Drive stores the workspace. **Buscar en Google** opens ordinary results in another tab, and users can paste listing links back into Piques. Automated search and AI drafts use each user's personal Gemini key, entered in **Nueva búsqueda**. Google Search grounding through the selected model requires a billing-enabled Gemini project.
+4. Open the Render URL and sign in with Google. The app can search the configured company boards and save results in Drive immediately. **Abrir Google** is available for a wider search on selected official sites.
 
-Piques keeps the Gemini key in server memory for that login, for up to 12 hours. Signing out, removing the key, or restarting the server clears access to it. Drive, Excel exports, browser cookies, and search history never store it. A previously configured shared `GEMINI_API_KEY` is ignored by the app.
+### Enable AI evaluation
+
+Create a server key at [Groq Console](https://console.groq.com/keys) and set `GROQ_API_KEY` once in the Render service's **Environment** settings. The default model is `openai/gpt-oss-20b`, configurable through `GROQ_MODEL`. Users sign in with Google and never need an LLM key. The server's Groq project supplies the quota. Without that key or if the provider fails, the app still finds and saves jobs with the local ranking.
+
+The model receives job descriptions and categorized professional preferences for the evaluation. The CV file and full text stay outside model requests. Imports and application records use the Google Drive account connected by the user.
 
 Render's Free service can sleep and uses an ephemeral filesystem. After a restart or redeploy, you may need to sign in again. Your synced workspace stays in Google Drive. For a host with persistent disk, mount a private writable path for the instance directory and set `PIQUES_INSTANCE_PATH` to that absolute path.
 
@@ -66,4 +70,4 @@ The site's `netlify.toml` builds a sample-data preview from `main`. Once the Fla
 
 **Current status** — The responsive demo and workbook round-trips were exercised locally. The Google integrations were tested with simulated API responses and require your own configuration for live use.
 
-[Google OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server) · [Gemini Search grounding](https://ai.google.dev/gemini-api/docs/google-search) · [Gmail sending guide](https://developers.google.com/workspace/gmail/api/guides/sending)
+[Google OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server) · [Groq rate limits](https://console.groq.com/docs/rate-limits) · [Gmail sending guide](https://developers.google.com/workspace/gmail/api/guides/sending)
