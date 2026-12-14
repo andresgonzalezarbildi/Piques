@@ -163,7 +163,7 @@ JOB_PROPERTIES.update(
 def gemini(config, prompt, *, schema=None):
     key = config["GEMINI_API_KEY"]
     if not key:
-        raise IntegrationError("Configurá GEMINI_API_KEY para usar Gemini.")
+        raise IntegrationError("Agregá tu clave personal en Nueva búsqueda para usar Gemini.")
     body = {"model": config["GEMINI_MODEL"], "input": prompt}
     if schema is None:
         body["tools"] = [{"type": "google_search"}]

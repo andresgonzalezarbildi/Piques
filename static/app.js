@@ -1,7 +1,7 @@
 document.querySelectorAll("form[data-busy]").forEach((form) => {
-  form.addEventListener("submit", () => {
-    const button = form.querySelector("[data-progress]");
-    if (button) {
+  form.addEventListener("submit", (event) => {
+    const button = event.submitter;
+    if (button?.dataset.progress) {
       button.textContent = button.dataset.progress;
       button.disabled = true;
     }

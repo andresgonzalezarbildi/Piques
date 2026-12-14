@@ -10,7 +10,7 @@ I built Piques to keep job listings, application drafts and networking contacts 
 
 **Tech used:** Python, Flask, Jinja, HTML, CSS, Vanilla JavaScript, Google OAuth, Google Drive API, Gemini, openpyxl
 
-Gemini uses Google Search to discover listings with source links. Flask renders the dashboard and handles profile imports, saved searches, application drafts and Excel import and export. Google sign-in connects the account to its own JSON workspace in Drive. The demo uses fictional listings and runs without API credentials.
+Users can open a regular Google search without an API key. Gemini can also discover listings with source links using the signed-in user's own API key. Flask renders the dashboard and handles profile imports, saved searches, application drafts and Excel import and export. Google sign-in connects the account to its own JSON workspace in Drive. The demo uses fictional listings and runs without API credentials.
 
 The listings show the source, workplace arrangement, location and any published closing date. Each card includes an actionable tip based on the listing and available profile information. The interface uses custom CSS, a midnight blue and porcelain palette with vermilion actions, and locally hosted Plus Jakarta Sans and Inter fonts.
 
@@ -42,7 +42,7 @@ On macOS or Linux, use `python3 -m venv .venv` and `.venv/bin/python` for the la
 
 1. Copy `.env.example` to `.env` and enable the Google Drive API in your Google Cloud project.
 2. Create a Web OAuth client. Add `http://localhost:5000/oauth/callback` as an authorized redirect URI and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Add your account as a test user if the OAuth app is in testing mode.
-3. Set `GEMINI_API_KEY`. The configured model must support Google Search grounding and structured output. On first save, the app creates `Piques.json` in Drive. Existing Rumbo workspaces and Excel backups can still be opened.
+3. Open **Nueva búsqueda** after signing in. Use **Buscar en Google** or enter your personal key from [Google AI Studio](https://aistudio.google.com/apikey) to use Gemini. On first save, the app creates `Piques.json` in Drive. Existing Rumbo workspaces and Excel backups can still be opened.
 4. To enable direct mail, enable the Gmail API and set `PIQUES_GMAIL_SEND=1`. Sign in again and approve the send permission. With Gmail disabled, the composer can export an email draft with its PDF attachment.
 
 ## Deploy the Flask app on Render
@@ -52,9 +52,11 @@ On macOS or Linux, use `python3 -m venv .venv` and `.venv/bin/python` for the la
 The Blueprint creates a single **Free** Docker web service from `main`. It generates `SECRET_KEY`, sets the health check and disables demo sign-in on that service.
 
 1. In Google Cloud, enable the Google Drive API and create a Web OAuth client. If the consent screen is in testing mode, add the Google account you plan to use as a test user.
-2. Open the Render link, connect your GitHub account, and supply `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GEMINI_API_KEY`. Keep these values in Render's environment settings.
+2. Open the Render link, connect your GitHub account, and supply `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in Render's environment settings.
 3. Copy the HTTPS URL assigned by Render. In the Google OAuth client, add that exact URL followed by `/oauth/callback` under **Authorized redirect URIs**. The app uses Render's public URL automatically. Set `PUBLIC_URL` explicitly when using a different public origin.
-4. Open the Render URL and sign in with Google. Drive stores the workspace. Google Search grounding through the selected Gemini model requires a Gemini project with a billing-enabled tier. You can still manually save offers and manage your applications with Google sign-in and Drive alone.
+4. Open the Render URL and sign in with Google. Drive stores the workspace. **Buscar en Google** opens ordinary results in another tab, and users can paste listing links back into Piques. Automated search and AI drafts use each user's personal Gemini key, entered in **Nueva búsqueda**. Google Search grounding through the selected model requires a billing-enabled Gemini project.
+
+Piques keeps the Gemini key in server memory for that login, for up to 12 hours. Signing out, removing the key, or restarting the server clears access to it. Drive, Excel exports, browser cookies, and search history never store it. A previously configured shared `GEMINI_API_KEY` is ignored by the app.
 
 Render's Free service can sleep and uses an ephemeral filesystem. After a restart or redeploy, you may need to sign in again. Your synced workspace stays in Google Drive. For a host with persistent disk, mount a private writable path for the instance directory and set `PIQUES_INSTANCE_PATH` to that absolute path.
 
