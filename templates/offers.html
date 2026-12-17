@@ -9,18 +9,31 @@
     <p>Explorá ofertas ficticias y probá los filtros. Para buscar vacantes reales, Piques usa su servidor Flask.</p>
     <a class="button accent" href="#results-title">Ver ofertas de ejemplo <span class="arrow" aria-hidden="true"></span></a>
     {% else %}
-    <p>Encontrá llamados, revisá qué piden y decidí cómo postularte.</p>
-    <a class="button accent" href="{{ url_for('search', rubro=filters.get('rubro','')) }}">Nueva búsqueda <span class="arrow" aria-hidden="true"></span></a>{% endif %}</div>
+    <p>Completá tu perfil, buscá en fuentes oficiales y abrí una ficha para entender el encaje y postularte.</p>
+    <a class="button accent" href="{{ url_for('search', rubro=filters.get('rubro','')) }}">Nueva búsqueda <span class="arrow" aria-hidden="true"></span></a>
+    <a class="text-link hero-profile" href="{{ url_for('profile') }}">Editar mi perfil</a>{% endif %}</div>
     <div class="hero-art" aria-hidden="true"><span></span><span></span><span></span></div>
   </section>
   <section class="offers-body" aria-labelledby="results-title">
-    <div class="section-line"><div><h2 id="results-title">Oportunidades</h2><p id="result-count" aria-live="polite">{{ jobs|length }} {{ 'oferta' if jobs|length == 1 else 'ofertas' }}{{ ' de ejemplo' if is_demo else '' }}</p></div>{% if not g.static_preview %}<a class="text-link" href="{{ url_for('categories') }}">Configurar rubros <span class="arrow" aria-hidden="true"></span></a>{% endif %}</div>
+    <div class="section-line"><div><h2 id="results-title">{{ "Resultados de esta búsqueda" if current_run else "Ofertas guardadas" if not is_demo else "Oportunidades" }}</h2><p id="result-count" aria-live="polite">{{ jobs|length }} {{ 'oferta' if jobs|length == 1 else 'ofertas' }}{{ ' de ejemplo' if is_demo else '' }}</p></div>{% if not g.static_preview %}<a class="text-link" href="{{ url_for('categories') }}">Configurar rubros <span class="arrow" aria-hidden="true"></span></a>{% endif %}</div>
+    {% if current_run %}
+      {% set criteria = current_run.filters %}
+      <div class="search-summary">
+        <div>
+          <strong>{{ active.name if active else 'Última consulta' }}</strong>
+          {% if criteria.terms %}<p>{{ criteria.terms }}</p>{% endif %}
+          <p class="fine">{{ criteria.location or criteria.country or 'Cualquier ubicación' }} · {{ criteria.mode or (criteria.work_modes|default([])|join(', ')) or 'Cualquier modalidad' }} · Últimos {{ criteria.days }} días para avisos con fecha</p>
+        </div>
+        <a class="text-link" href="{{ url_for('offers', rubro=filters.get('rubro') or none) }}">Ver todas las guardadas</a>
+      </div>
+    {% endif %}
     <nav class="rubros" aria-label="Filtrar por rubro">
       <a href="{{ url_for('offers') }}" data-rubro="" class="{{ 'selected' if not active else '' }}">Todos</a>
       {% for id, rubro in state.rubros.items() %}<a href="{{ url_for('offers', rubro=id) }}" data-rubro="{{ id }}" class="{{ 'selected' if filters.get('rubro') == id else '' }}">{{ rubro.name }}</a>{% endfor %}
     </nav>
     <form method="get" class="filter-box"{% if g.static_preview %} data-preview-filters{% endif %}>
       {% if active %}<input type="hidden" name="rubro" value="{{ filters.rubro }}">{% endif %}
+      {% if current_run %}<input type="hidden" name="run" value="{{ current_run.id }}">{% endif %}
       <div class="filters">
         <label class="search-field"><span>Cargo o empresa</span><input type="search" placeholder="Buscar en ofertas" name="q" value="{{ filters.get('q','') }}"></label>
         <label><span>Modalidad</span><select name="mode">{{ options(modes, filters.get('mode'), 'Todas') }}</select></label>
@@ -46,16 +59,16 @@
         {% for job in jobs %}
         <article class="offer-card"{% if g.static_preview %} data-offer="{{ job|tojson|forceescape }}"{% endif %}>
           <div class="card-top"><span class="monogram tone-{{ loop.index0 % 4 }}" aria-hidden="true">{{ job.company[:2]|upper }}</span><span class="tag subtle">{{ job.level }}</span></div>
-          <h3><a href="{{ url_for('detail', identifier=job.id) }}">{{ job.title }}</a></h3>
+          <h3><a href="{{ url_for('detail', identifier=job.id, run=filters.get('run') or none, rubro=filters.get('rubro') or none) }}">{{ job.title }}</a></h3>
           <p class="company">{{ job.company }} <span class="card-source">· {{ job.source }}</span></p>
           <p class="place"><strong>{{ job.mode }}</strong>{% if job.location %} · {{ job.location }}{% endif %}{% if job.mode == 'Híbrido' %} · {{ (job.onsite_days|string + ' días presenciales') if job.onsite_days is not none else 'días a confirmar' }}{% endif %}</p>
           <div class="quick-tip"><strong>El pique</strong><p>{{ job.tip }}</p></div>
           {% if job.closing %}<span class="tag amber deadline">{{ job.closing }}</span>{% endif %}
           {% if job.tags or job.interest != 'Sin marcar' %}<div class="tags">{% for tag in job.tags %}<span class="tag amber">{{ tag }}</span>{% endfor %}{% if job.interest != 'Sin marcar' %}<span class="tag">{{ job.interest }}</span>{% endif %}</div>{% endif %}
           <footer class="card-foot">
-            <span class="fit" title="{{ 'Evaluación del modelo sobre las preferencias y el aviso' if job.ai_score is defined and job.ai_score is not none else 'Coincidencias textuales ponderadas con el perfil' }}">{{ (job.ai_score|string + '% encaje IA') if job.ai_score is defined and job.ai_score is not none else (job.match|string + '% encaje textual') if job.match is not none else 'Encaje pendiente' }}</span>
+            <span class="fit" title="{{ 'Evaluación del modelo sobre las preferencias y el aviso' if job.ai_score is defined and job.ai_score is not none else 'Coincidencias textuales ponderadas con el perfil' }}">{{ (job.ai_score|string + '% encaje IA') if job.ai_score is defined and job.ai_score is not none else (job.match|string + '% encaje textual') if job.match is not none else 'Sin evaluación' }}</span>
             <span class="salary-brief">{% if job.salary %}<strong>{{ job.salary }}</strong><small>{{ 'Sueldo publicado' if job.salary_type == 'Publicado' else ('Referencia de laudo' if job.salary_type == 'Laudo' else 'Estimación con fuente') }}</small>{% else %}<small>Sueldo sin dato</small>{% endif %}</span>
-            <a href="{{ url_for('detail', identifier=job.id) }}" class="round-link" aria-label="Ver {{ job.title }}"><i class="arrow" aria-hidden="true"></i></a>
+            <a href="{{ url_for('detail', identifier=job.id, run=filters.get('run') or none, rubro=filters.get('rubro') or none) }}" class="round-link" aria-label="Ver {{ job.title }}"><i class="arrow" aria-hidden="true"></i></a>
           </footer>
         </article>
         {% endfor %}

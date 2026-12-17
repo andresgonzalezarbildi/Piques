@@ -17,12 +17,13 @@ from dotenv import load_dotenv
 from flask import Flask, abort, flash, g, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 
-from domain import LEVELS, MODES, RULES, DETAIL_TAGS, INTEREST, assess, choice, default_state, demo_jobs, norm, offer_tip, closing_label, upsert
+from domain import ENCAJE_CRITERIA, ENCAJE_STATUS, LEVELS, MODES, RULES, DETAIL_TAGS, INTEREST, match_breakdown, assess, choice, default_state, demo_jobs, norm, offer_tip, closing_label, upsert
 from integrations import DRIVE_SCOPE, PROMPTS, DriveStore, IntegrationError, ask_google, drive_headers, official_search_sites, remove_token, safe_url, save_token, token_request
 from job_feeds import discover_jobs
 from model_analysis import ANALYSIS_PROMPT, application_draft, evaluate_jobs
 from profile_catalog import CATALOGS, current_choices, MULTIPLE_FIELDS, ROLE_ALIASES, profile_category, suggest_choices
 from mailer import GMAIL_SCOPE, application_email, send_with_gmail
+from text_content import description_blocks, model_text
 from tracking import CONTACT_FIELDS, APPLICATION_FIELDS, read_excel, write_excel
 
 
@@ -207,8 +208,17 @@ def offers():
     active = state["rubros"].get(selected)
     if active is None and selected:
         abort(404)
+    run_id = filters.get("run", "")
+    current_run = None
+    if run_id:
+        current_run = next((run for run in reversed(state["runs"]) if run.get("id") == run_id), None)
+        if current_run is None:
+            abort(404)
+    run_jobs = {job["id"] for job in current_run["results"] if isinstance(job, dict) and job.get("id")} if current_run else None
     rows = []
     for record in state["jobs"].values():
+        if run_jobs is not None and record["id"] not in run_jobs:
+            continue
         if selected and selected not in record["rubros"]:
             continue
         level = record["seniority"] if record["seniority"] != "Sin especificar" else record["inferred"] or "Sin especificar"
@@ -233,7 +243,7 @@ def offers():
                 continue
         match, checks = assess(record, state["profile"])
         rows.append({**record, "match": match, "level": level, "priority": "Priorizar" in policies,
-                     "tip": offer_tip(record, checks, now().date()), "closing": closing_label(record, now().date())})
+                     "tip": model_text(offer_tip(record, checks, now().date())), "closing": closing_label(record, now().date())})
     if filters.get("sort") == "fecha":
         rows.sort(key=lambda row: row["date"], reverse=True)
     elif filters.get("sort") == "sueldo" and filters.get("currency"):
@@ -245,7 +255,7 @@ def offers():
                              row["date"]),
             reverse=True,
         )
-    return render_template("offers.html", state=state, jobs=rows, filters=filters, active=active)
+    return render_template("offers.html", state=state, jobs=rows, filters=filters, active=active, current_run=current_run)
 
 
 @app.route("/buscar", methods=["GET", "POST"])
@@ -291,6 +301,7 @@ def profile_search(state, profile, rubro):
 
 def run_search(state, config):
     rubro = config["rubro"]
+    config["work_modes"] = [config["mode"]] if config["mode"] else current_choices(state["profile"], "work_mode")
     if session["mode"] == "demo":
         found = list(demo_jobs(rubro))
         meta = {"model": "Demo", "version": 1, "prompt": PROMPTS[config["strategy"]], "queries": [], "sources": []}
@@ -310,14 +321,15 @@ def run_search(state, config):
             flash(f"{exc} Se guardaron las ofertas con el orden de los filtros.")
         if meta.get("unavailable"):
             flash("Algunas bolsas oficiales no respondieron. Se usaron las fuentes disponibles.")
+    run_id = uuid4().hex
     with edit_state() as current:
         records = [record for item in found if (record := upsert(current, item, rubro))]
         current["preferences"].setdefault("by_rubro", {})[rubro] = config
         current["preferences"]["last_rubro"] = rubro
-        current["runs"].append({"id": uuid4().hex, "at": now().isoformat(), "filters": config, **meta,
+        current["runs"].append({"id": run_id, "at": now().isoformat(), "filters": config, **meta,
                                 "results": [{k: v for k, v in record.items() if k not in {"note", "draft", "interest"}} for record in records]})
     flash(f"Se guardó la búsqueda con {len(records)} ofertas." if records else "Se guardó la búsqueda. No se encontraron ofertas con una fuente oficial admitida.")
-    return redirect(url_for("offers", rubro=rubro), code=303)
+    return redirect(url_for("offers", rubro=rubro, run=run_id), code=303)
 
 
 @app.get("/sugerencias/<identifier>")
@@ -437,7 +449,14 @@ def detail(identifier):
         flash("Cambios guardados.")
         return redirect(url_for("detail", identifier=identifier))
     match, checks = assess(job, state["profile"])
-    return render_template("forms.html", page="detail", job=job, match=match, checks=checks, tip=offer_tip(job, checks, now().date()), closing=closing_label(job, now().date()))
+    criteria = match_breakdown(job.get("ai_criteria"))
+    return render_template(
+        "forms.html", page="detail", job=job, match=match, checks=checks,
+        tip=model_text(offer_tip(job, checks, now().date())), closing=closing_label(job, now().date()),
+        criteria=criteria, weights=ENCAJE_CRITERIA, statuses=ENCAJE_STATUS,
+        assessed=sum(item["status"] != "unknown" for item in criteria.values()),
+        description=description_blocks(job.get("description") or ""),
+    )
 
 
 def application_record(state, job):

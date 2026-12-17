@@ -9,6 +9,7 @@ import requests
 from domain import day, norm
 from integrations import IntegrationError, official_job_url
 from profile_catalog import contains_term, current_choices, role_terms
+from text_content import posting_text
 
 
 BOARDS = (
@@ -43,7 +44,7 @@ def normalize_posting(provider, item, company):
         if item.get("isListed") is False:
             return None
         title, url, apply = item.get("title", ""), item.get("jobUrl", ""), item.get("applyUrl", "")
-        description = clean_text(item.get("descriptionPlain") or item.get("descriptionHtml"))
+        description = posting_text(item.get("descriptionHtml"), item.get("descriptionPlain"))
         location = ", ".join(dict.fromkeys(filter(None, [item.get("location"), *[
             office.get("location") for office in item.get("secondaryLocations") or [] if isinstance(office, dict)
         ]])))
@@ -53,7 +54,7 @@ def normalize_posting(provider, item, company):
     else:
         categories = item.get("categories") or {}
         title, url, apply = item.get("text", ""), item.get("hostedUrl", ""), item.get("applyUrl", "")
-        description = clean_text(item.get("descriptionPlain") or item.get("description"))
+        description = posting_text(item.get("description"), item.get("descriptionPlain"))
         location = categories.get("location") or ""
         workplace = item.get("workplaceType") or ""
         timestamp = item.get("createdAt")
@@ -64,11 +65,19 @@ def normalize_posting(provider, item, company):
     provider_fields = item.get("lists") or []
     requirements = []
     for block in provider_fields:
-        if not isinstance(block, dict) or not any(word in norm(block.get("text", "")) for word in ("requirement", "qualif", "requisit", "must have")):
+        if not isinstance(block, dict):
+            continue
+        heading = clean_text(block.get("text"))
+        body = posting_text(block.get("content"), "")
+        if body:
+            description = "\n\n".join(part for part in (description, f"## {heading}" if heading else "", body) if part)
+        if not any(word in norm(heading) for word in ("requirement", "qualif", "requisit", "must have")):
             continue
         for line in re.findall(r"<li[^>]*>(.*?)</li>", block.get("content") or "", re.IGNORECASE | re.DOTALL):
             if text := clean_text(line)[:400]:
                 requirements.append({"text": text, "type": "Por aclarar"})
+    if provider == "lever" and (closing := posting_text(item.get("additional"), item.get("additionalPlain"))):
+        description = "\n\n".join(part for part in (description, closing) if part)
     tag = next((level for level, words in LEVEL_WORDS if any(contains_term(norm(title), word) for word in words)), "Sin especificar")
     return {"title": title, "company": company, "url": url, "apply_url": apply if official_job_url(apply) else "",
             "sources": [url], "description": description[:12000], "requirements": requirements,
@@ -125,6 +134,8 @@ def discover_jobs(rules, today, profile):
     terms = [part.strip() for part in rules["terms"].split(",") if part.strip()]
     skills = [part.strip() for part in rules.get("skills", "").split(",") if part.strip()]
     preferred_levels = set(current_choices(profile, "seniority"))
+    if rules["strategy"] == "primer-empleo":
+        preferred_levels.update(("Trainee", "Junior"))
     modes = [rules["mode"]] if rules["mode"] else current_choices(profile, "work_mode")
     cutoff = today - timedelta(days=int(rules["days"]))
     ranked = []
@@ -139,7 +150,7 @@ def discover_jobs(rules, today, profile):
             if job["eligibility"] == "Incompatible":
                 continue
             title = norm(job["title"])
-            body = norm(job["description"])
+            body = " ".join(norm(job["description"]).split())
             title_hit = any(contains_term(title, alias) for term in terms for alias in role_terms(term))
             skill_hits = sum(contains_term(title, skill) or contains_term(body, skill) for skill in skills)
             role_in_body = any(contains_term(body[:4500], alias) for term in terms for alias in role_terms(term))

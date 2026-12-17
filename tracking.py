@@ -8,7 +8,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from domain import LEVELS, RULES, default_state
+from domain import ai_match_score, match_breakdown, LEVELS, RULES, default_state
 from integrations import safe_url, valid_email
 
 
@@ -29,7 +29,7 @@ OFFER_FIELDS = ("title", "company", "url", "apply_url", "source", "sources", "lo
                 "date", "onsite_days", "seniority", "inferred", "reason", "status", "salary", "salary_type",
                 "salary_value", "currency", "salary_source", "requirements", "tags", "tag_reason", "kind", "description",
                 "demo", "rubros", "interest", "note", "draft")
-EXTRA_OFFER_FIELDS = ("tip", "deadline", "deadline_time", "contact_email", "mail_subject", "ai_score", "ai_reason")
+EXTRA_OFFER_FIELDS = ("tip", "deadline", "deadline_time", "contact_email", "mail_subject", "ai_score", "ai_reason", "ai_criteria")
 PROFILE_FIELDS = tuple(default_state()["profile"])
 SHEETS = {
     "Perfil": ("profile", [(k, k) for k in PROFILE_FIELDS]),
@@ -197,10 +197,12 @@ def import_backup(workbook):
                 record["sources"] = [link for item in record["sources"] if (link := safe_url(item))]
                 record["draft"] = record["draft"] if isinstance(record["draft"], dict) else {}
                 for field in ("title", "company", "location", "date", "mode", "seniority", "interest", "currency", *EXTRA_OFFER_FIELDS):
-                    if field != "ai_score":
+                    if field not in {"ai_score", "ai_criteria"}:
                         record[field] = string(record.get(field))
+                record["ai_criteria"] = match_breakdown(record.get("ai_criteria"))
                 score = record.get("ai_score")
-                record["ai_score"] = score if type(score) is int and 0 <= score <= 100 else None
+                record["ai_score"] = (ai_match_score(record["ai_criteria"]) if record["ai_criteria"]
+                                      else score if type(score) is int and 0 <= score <= 100 else None)
                 record["contact_email"] = valid_email(record["contact_email"])
                 if type(record["salary_value"]) not in {int, float}:
                     record["salary_value"] = None

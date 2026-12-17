@@ -30,7 +30,8 @@ if (searchForm) {
     terms.value = preferences.terms ?? option.dataset.terms ?? "";
     const defaults = {strategy: "directa", days: "14", country: initialCountry};
     for (const name of ["strategy", "mode", "location", "country", "max_days", "days", "instructions", "skills"]) {
-      searchForm.elements[name].value = preferences[name] ?? defaults[name] ?? "";
+      const control = searchForm.elements[name];
+      if (control) control.value = preferences[name] ?? defaults[name] ?? "";
     }
   });
 }

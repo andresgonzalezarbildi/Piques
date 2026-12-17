@@ -4,6 +4,7 @@ import unicodedata
 from urllib.parse import urlsplit
 
 from integrations import link_id, safe_url, valid_email
+from text_content import model_text
 
 
 LEVELS = ["Trainee", "Junior", "Semi Senior", "Senior", "Lead", "Sin especificar"]
@@ -11,6 +12,41 @@ MODES = ["Remoto", "Híbrido", "Presencial", "Sin indicar"]
 RULES = ["Priorizar", "Incluir", "Excluir"]
 DETAIL_TAGS = ["Republicada", "Aviso genérico", "Bolsa de talento", "Posible fraude"]
 INTEREST = ["Sin marcar", "Me interesa", "Postulada", "Descartada"]
+
+
+ENCAJE_CRITERIA = {
+    "role": ("Cargo y tareas", 40),
+    "skills": ("Habilidades y requisitos", 30),
+    "seniority": ("Nivel de experiencia", 15),
+    "location": ("Ubicación y modalidad", 15),
+}
+ENCAJE_STATUS = {"match": ("Coincide", 1), "partial": ("Coincide en parte", .5),
+                 "gap": ("Hay una brecha", 0), "unknown": ("Por confirmar", None)}
+
+
+def match_breakdown(raw):
+    if not isinstance(raw, dict):
+        return {}
+    criteria = {}
+    for key in ENCAJE_CRITERIA:
+        item = raw.get(key)
+        if not isinstance(item, dict):
+            continue
+        status, reason = item.get("status"), item.get("reason")
+        if isinstance(status, str) and status in ENCAJE_STATUS and isinstance(reason, str) and reason.strip():
+            criteria[key] = {"status": status, "reason": model_text(reason)[:190]}
+    return criteria
+
+
+def ai_match_score(criteria):
+    available = points = 0
+    for key, item in criteria.items():
+        fraction = ENCAJE_STATUS[item["status"]][1]
+        if fraction is not None:
+            weight = ENCAJE_CRITERIA[key][1]
+            available += weight
+            points += weight * fraction
+    return round(points * 100 / available) if available else None
 
 
 def day(value):
@@ -106,6 +142,7 @@ def upsert(state, raw, rubro):
                     for entry in requirements[:30] if isinstance(entry, dict) and isinstance(entry.get("text"), str) and entry["text"].strip()]
     tags = raw.get("tags") if isinstance(raw.get("tags"), list) else []
     sources = raw.get("sources") if isinstance(raw.get("sources"), list) else []
+    criteria = match_breakdown(raw.get("ai_criteria"))
     job = {
         "id": identifier, "title": title, "company": company, "url": url, "apply_url": safe_url(raw.get("apply_url")),
         "source": "Ejemplo" if raw.get("demo") else urlsplit(url).hostname.removeprefix("www."),
@@ -120,7 +157,8 @@ def upsert(state, raw, rubro):
         "currency": string("currency", 3).upper(), "salary_source": salary_source, "requirements": requirements,
         "tags": list(dict.fromkeys(tag for tag in tags if tag in DETAIL_TAGS)), "tag_reason": string("tag_reason", 600),
         "kind": string("kind"), "description": string("description", 12000), "demo": bool(raw.get("demo")),
-        "ai_score": raw["ai_score"] if type(raw.get("ai_score")) is int and 0 <= raw["ai_score"] <= 100 else None,
+        "ai_criteria": criteria,
+        "ai_score": ai_match_score(criteria),
         "ai_reason": string("ai_reason", 260),
         "tip": string("tip", 220) or previous.get("tip", ""),
         "deadline": str(parsed_deadline) if (parsed_deadline := day(raw.get("deadline"))) else "",
