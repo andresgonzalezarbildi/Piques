@@ -10,7 +10,7 @@ I built Piques to keep job listings, application drafts and networking contacts 
 
 **Tech used:** Python, Flask, Jinja, HTML, CSS, Vanilla JavaScript, Google OAuth, Google Drive API, Ashby, Lever, Groq, openpyxl
 
-Flask reads public Ashby and Lever job boards, filters their official listings against the search and saves the results automatically. A server-side language model can review the leading matches, explain the fit and suggest a next step. Google sign-in connects each user to their own JSON workspace in Drive. The demo uses fictional listings.
+Flask reads public Ashby and Lever job boards, filters their official listings against the search and saves the results automatically. A server-side language model can review leading and adjacent roles, explain the fit and suggest a next step. User-defined categories guide this analysis without requiring an exact category match. Google sign-in connects each user to their own JSON workspace in Drive. The demo uses fictional listings.
 
 The listings show the source, workplace arrangement, location and any published closing date. Each card includes an actionable tip based on the listing and available profile information. The interface uses custom CSS, a midnight blue and porcelain palette with vermilion actions, and locally hosted Plus Jakarta Sans and Inter fonts.
 
@@ -42,7 +42,7 @@ On macOS or Linux, use `python3 -m venv .venv` and `.venv/bin/python` for the la
 
 1. Copy `.env.example` to `.env` and enable the Google Drive API in your Google Cloud project.
 2. Create a Web OAuth client. Add `http://localhost:5000/oauth/callback` as an authorized redirect URI and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Add your account as a test user if the OAuth app is in testing mode.
-3. Open **Mi perfil** after signing in. Upload a PDF or TXT and choose **Guardar y buscar ofertas**. Piques reads the document locally and selects matching roles and skills from the catalog. On first save, it creates `Piques.json` in Drive. Existing Rumbo workspaces and Excel backups can still be opened.
+3. Open **Mi perfil** after signing in. Upload a PDF or TXT and save your profile to search automatically. You can choose multiple roles, places, modalities, and experience levels, order your place and experience preferences, set a custom range of publication dates, and add optional fields of interest. Run a fresh search from **Ofertas → Actualizar ofertas**. Piques reads the document locally and selects matching roles and skills from the catalog. On first save, it creates `Piques.json` in Drive. Existing Rumbo workspaces and Excel backups can still be opened.
 4. To enable direct mail, enable the Gmail API and set `PIQUES_GMAIL_SEND=1`. Sign in again and approve the send permission. With Gmail disabled, the composer can export an email draft with its PDF attachment.
 
 ## Deploy the Flask app on Render

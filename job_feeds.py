@@ -1,6 +1,6 @@
 """Read published job boards without sending search criteria or profiles to them."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from html import unescape
 import re
 
@@ -8,7 +8,7 @@ import requests
 
 from domain import day, norm
 from integrations import IntegrationError, official_job_url
-from profile_catalog import contains_term, current_choices, role_terms
+from profile_catalog import COUNTRIES, contains_term, role_terms
 from text_content import posting_text
 
 
@@ -106,64 +106,75 @@ def fetch_board(board):
 
 
 def geography(job, rules):
-    country = norm(rules.get("country", ""))
-    place = norm(rules.get("location", ""))
+    countries = tuple(map(norm, rules["countries"]))
     location = norm(job["location"])
-    title = norm(job["title"])
-    if not (place or country) or not location:
+    if not countries or not location:
         return "Por confirmar"
-    if job["mode"] != "Remoto":
-        target = place or country
-        return "Compatible" if contains_term(location, target) else "Incompatible"
-    region = f"{location} {title}"
-    if country and contains_term(region, country):
+    if any(contains_term(location, country) for country in countries):
         return "Compatible"
-    if country in LATAM and any(contains_term(region, term) for term in ("latam", "latin america", "latinoamerica", "south america")):
-        return "Compatible"
-    if country and any(contains_term(region, term) for term in LATAM):
+    if job["mode"] == "Remoto" and set(countries) & LATAM:
+        remote_region = f"{location} {norm(job['title'])}"
+        if any(contains_term(remote_region, label) for label in ("latam", "latin america", "latinoamerica", "south america")):
+            return "Compatible"
+    if any(contains_term(location, country) for country in (*COUNTRIES, "usa", "brazil", "united states")):
         return "Incompatible"
     return "Por confirmar"
 
 
-def discover_jobs(rules, today, profile):
+def preference_rank(job, rules):
+    levels, places = rules["seniorities"], rules["locations"]
+    seniority = next((len(levels) - i for i, level in enumerate(levels) if level == job["seniority"]), 0)
+    location = next((len(places) - i for i, place in enumerate(places)
+                     if contains_term(norm(job["location"]), place)), 0)
+    if rules["priority"] == "location":
+        return location, seniority
+    if rules["priority"] == "seniority":
+        return seniority, location
+    return 0, 0
+
+
+def discover_jobs(rules):
     with ThreadPoolExecutor(max_workers=len(BOARDS)) as pool:
         feeds = list(pool.map(fetch_board, BOARDS))
     sources = [endpoint for endpoint, rows in feeds if rows is not None]
     if not sources:
-        raise IntegrationError("Las bolsas oficiales no respondieron. Podés abrir la búsqueda en Google desde esta pantalla.")
-    terms = [part.strip() for part in rules["terms"].split(",") if part.strip()]
-    skills = [part.strip() for part in rules.get("skills", "").split(",") if part.strip()]
-    preferred_levels = set(current_choices(profile, "seniority"))
-    if rules["strategy"] == "primer-empleo":
-        preferred_levels.update(("Trainee", "Junior"))
-    modes = [rules["mode"]] if rules["mode"] else current_choices(profile, "work_mode")
-    cutoff = today - timedelta(days=int(rules["days"]))
+        raise IntegrationError("Las bolsas oficiales no respondieron. Podés volver a intentarlo o consultar Google desde tu perfil.")
+    group_terms = {key: [term.strip() for term in group["terms"].split(",") if term.strip()] or [group["name"]]
+                   for key, group in rules["groups"].items()}
+    roles = {alias for role in rules["roles"] for alias in role_terms(role)}
+    keywords = set(re.findall(r"[a-z0-9+#]{3,}", norm(" ".join([*roles, *[term for group in group_terms.values() for term in group]]))))
+    keywords -= {"analista", "desarrollador", "ingeniero", "asistente", "para", "con", "the", "and"}
+    start, end = day(rules["date_from"]), day(rules["date_to"])
     ranked = []
     seen = set()
     for _, rows in feeds:
         for job in rows or []:
-            if job["url"] in seen or (job["date"] and (published := day(job["date"])) and published < cutoff):
+            published = day(job["date"])
+            if job["url"] in seen or ((start or end) and (not published or (start and published < start) or (end and published > end))):
                 continue
-            if modes and job["mode"] not in (*modes, "Sin indicar"):
+            if rules["work_modes"] and job["mode"] not in (*rules["work_modes"], "Sin indicar"):
                 continue
             job["eligibility"] = geography(job, rules)
             if job["eligibility"] == "Incompatible":
                 continue
             title = norm(job["title"])
             body = " ".join(norm(job["description"]).split())
-            title_hit = any(contains_term(title, alias) for term in terms for alias in role_terms(term))
-            skill_hits = sum(contains_term(title, skill) or contains_term(body, skill) for skill in skills)
-            role_in_body = any(contains_term(body[:4500], alias) for term in terms for alias in role_terms(term))
-            related = title_hit or role_in_body or ((rules["strategy"] == "habilidades" or rules.get("semantic")) and skill_hits)
-            if (terms or skills) and not related:
-                continue
-            policy = rules["levels"].get(job["seniority"], "Incluir")
-            if policy == "Excluir":
-                continue
-            priority = job["seniority"] in preferred_levels or policy == "Priorizar"
-            ranked.append(((priority, job["eligibility"] == "Compatible", title_hit, skill_hits, job["date"]), job))
+            combined = f"{title} {body[:6000]}"
+            title_hit = any(contains_term(title, role) for role in roles)
+            skill_hits = sum(contains_term(combined, skill) for skill in rules["skills"])
+            role_in_body = any(contains_term(combined, role) for role in roles)
+            job["rubros"] = [key for key, terms in group_terms.items() if any(contains_term(combined, term) for term in terms)]
+            nearby = sum(contains_term(title, word) for word in keywords)
+            job["search_related"] = bool(title_hit or skill_hits or role_in_body or job["rubros"] or nearby)
+            priority = preference_rank(job, rules)
+            ranked.append(((title_hit, bool(job["rubros"]), role_in_body, nearby, skill_hits, *priority, job["date"]), job))
             seen.add(job["url"])
     ranked.sort(key=lambda match: match[0], reverse=True)
+    related = [job for _, job in ranked if job["search_related"]]
+    wider = [job for _, job in ranked if not job["search_related"]]
+    wider.sort(key=lambda job: (*preference_rank(job, rules), job["date"]), reverse=True)
+    reserve = min(len(wider), 4)
+    candidates = [*related[:10 - reserve], *wider[:reserve]]
     meta = {"prompt": "", "version": 1, "queries": [], "sources": sources, "suggestions": "",
             "model": "Bolsas oficiales", "unavailable": len(feeds) - len(sources)}
-    return [job for _, job in ranked[:8]], meta
+    return candidates, meta

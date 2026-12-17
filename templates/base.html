@@ -30,8 +30,7 @@
       {{ nav('Postulaciones', url_for('tracking',section='applications'), '▤', request.view_args.get('section') == 'applications') }}
       {{ nav('Networking', url_for('tracking',section='contacts'), '◎', request.view_args.get('section') == 'contacts') }}
       <span class="nav-separator"></span>
-      {{ nav('Rubros', url_for('categories'), '▥', request.endpoint == 'categories') }}
-      {{ nav('Mi perfil', url_for('profile'), '♙', request.endpoint == 'profile') }}
+      {{ nav('Mi perfil', url_for('profile'), '♙', request.endpoint in ['profile','categories']) }}
       {{ nav('Historial', url_for('history'), '◷', request.endpoint == 'history') }}
       {{ nav('Importar / exportar', url_for('excel'), '⇄', request.endpoint == 'excel') }}
       {% endif %}

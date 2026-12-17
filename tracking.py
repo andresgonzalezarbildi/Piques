@@ -156,7 +156,7 @@ def import_backup(workbook):
             continue
         rows = iter(workbook[title].iter_rows(max_col=len(fields) + 1, values_only=True))
         header = list(next(rows, ()))
-        optional = EXTRA_OFFER_FIELDS if key == "jobs" else ("seniority", "work_mode") if key == "profile" else ()
+        optional = EXTRA_OFFER_FIELDS if key == "jobs" else ("seniority", "work_mode", "date_from", "date_to", "priority", "search_rubros") if key == "profile" else ()
         if "ID" not in header or any(label not in header for field, label in fields if field not in optional):
             raise ValueError(f"Faltan encabezados en {title}.")
         positions = [(field, header.index(label)) for field, label in fields if label in header]

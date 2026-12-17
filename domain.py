@@ -66,20 +66,21 @@ def choice(value, options, default):
 
 
 def default_state(demo=False):
-    profile = {key: "" for key in ("name", "skills", "summary", "target", "cv", "cv_name", "seniority", "work_mode")}
-    profile.update(location="Maldonado, Uruguay" if demo else "", country="Uruguay" if demo else "")
+    profile = {key: "" for key in ("name", "skills", "summary", "target", "cv", "cv_name", "seniority", "work_mode", "date_from", "date_to", "priority", "search_rubros")}
+    profile.update(location="Maldonado, Montevideo" if demo else "", country="Uruguay" if demo else "")
     rubros = {}
-    for key, name, terms in [
-        ("dev", "Desarrollo", "Desarrollador, Software Developer, Software Engineer, Backend, Frontend"),
-        ("data", "Datos y ETL", "Data Analyst, Analista de Datos, Data Engineer, ETL"),
-        ("automation", "Automatización", "RPA, Power Automate, Automatización de procesos"),
-    ]:
-        rubros[key] = {"name": name, "terms": terms, "levels": {level: "Priorizar" if level in ("Junior", "Trainee") else "Incluir" for level in LEVELS}}
+    if demo:
+        for key, name, terms in [
+            ("dev", "Desarrollo", "Desarrollador, Software Developer, Software Engineer, Backend, Frontend"),
+            ("data", "Datos y ETL", "Data Analyst, Analista de Datos, Data Engineer, ETL"),
+            ("automation", "Automatización", "RPA, Power Automate, Automatización de procesos"),
+        ]:
+            rubros[key] = {"name": name, "terms": terms, "levels": {level: "Priorizar" if level in ("Junior", "Trainee") else "Incluir" for level in LEVELS}}
     state = {"schema": 1, "profile": profile, "rubros": rubros, "jobs": {}, "runs": [], "preferences": {}}
     if demo:
         profile.update(name="Perfil de prueba", skills="Python, SQL, Power Automate Desktop, Git",
                        summary="Estudiante de Ingeniería en Computación. Automatización de tareas de back office y trabajo con planillas.",
-                       target="Desarrollo, datos y automatización")
+                       target="Desarrollador backend", search_rubros="dev")
         for category in rubros:
             for item in demo_jobs(category):
                 upsert(state, item, category)
@@ -143,6 +144,7 @@ def upsert(state, raw, rubro):
     tags = raw.get("tags") if isinstance(raw.get("tags"), list) else []
     sources = raw.get("sources") if isinstance(raw.get("sources"), list) else []
     criteria = match_breakdown(raw.get("ai_criteria"))
+    matched_groups = raw.get("rubros", [rubro] if rubro else [])
     job = {
         "id": identifier, "title": title, "company": company, "url": url, "apply_url": safe_url(raw.get("apply_url")),
         "source": "Ejemplo" if raw.get("demo") else urlsplit(url).hostname.removeprefix("www."),
@@ -165,7 +167,7 @@ def upsert(state, raw, rubro):
         "deadline_time": string("deadline_time", 5) if re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", string("deadline_time")) else "",
         "contact_email": valid_email(string("contact_email")) or previous.get("contact_email", ""),
         "mail_subject": " ".join(string("mail_subject").splitlines()) or previous.get("mail_subject", ""),
-        "rubros": list(dict.fromkeys([*previous.get("rubros", []), rubro])),
+        "rubros": list(dict.fromkeys([*previous.get("rubros", []), *(group for group in matched_groups if group in state["rubros"])])),
         "interest": previous.get("interest", INTEREST[0]), "note": previous.get("note", ""), "draft": previous.get("draft", {}),
     }
     state["jobs"][identifier] = job

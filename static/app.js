@@ -19,23 +19,6 @@ document.querySelectorAll("form[data-busy]").forEach((form) => {
   });
 });
 
-const searchForm = document.querySelector("[data-search]");
-if (searchForm) {
-  const select = searchForm.elements.rubro;
-  const terms = searchForm.elements.terms;
-  const initialCountry = searchForm.elements.country.value;
-  select.addEventListener("change", () => {
-    const option = select.selectedOptions[0];
-    const preferences = JSON.parse(option.dataset.preferences || "{}");
-    terms.value = preferences.terms ?? option.dataset.terms ?? "";
-    const defaults = {strategy: "directa", days: "14", country: initialCountry};
-    for (const name of ["strategy", "mode", "location", "country", "max_days", "days", "instructions", "skills"]) {
-      const control = searchForm.elements[name];
-      if (control) control.value = preferences[name] ?? defaults[name] ?? "";
-    }
-  });
-}
-
 const foldChoice = (value) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 document.querySelectorAll("[data-picker]").forEach((picker) => {
@@ -93,7 +76,18 @@ document.querySelectorAll("[data-picker]").forEach((picker) => {
     remove.type = "button";
     remove.setAttribute("aria-label", "Quitar " + value);
     remove.textContent = value + " ×";
-    chip.append(hidden, remove);
+    chip.append(hidden);
+    if (picker.hasAttribute("data-ranked")) {
+      for (const [step, label, arrow] of [[-1, "Subir", "↑"], [1, "Bajar", "↓"]]) {
+        const move = document.createElement("button");
+        move.type = "button";
+        move.dataset.move = step;
+        move.setAttribute("aria-label", label + " prioridad de " + value);
+        move.textContent = arrow;
+        chip.append(move);
+      }
+    }
+    chip.append(remove);
     selected.append(chip);
     input.value = "";
     input.focus();
@@ -124,8 +118,19 @@ document.querySelectorAll("[data-picker]").forEach((picker) => {
     if (choice) add(choice);
   });
   selected.addEventListener("click", (event) => {
-    const chip = event.target.closest(".picker-chip");
+    const button = event.target.closest("button");
+    const chip = button?.closest(".picker-chip");
     if (!chip) return;
+    const step = Number(button.dataset.move || 0);
+    if (step) {
+      const neighbour = step < 0 ? chip.previousElementSibling : chip.nextElementSibling;
+      if (neighbour) {
+        if (step < 0) neighbour.before(chip);
+        else neighbour.after(chip);
+        chip.querySelector(`button[data-move="${step}"]`).focus();
+      }
+      return;
+    }
     chip.remove();
     input.focus();
   });

@@ -10,12 +10,14 @@
 <label>{{ label }}<textarea name="{{ name }}" rows="{{ rows }}">{{ value or '' }}</textarea></label>
 {%- endmacro %}
 {% macro profile_picker(key, label) -%}
-<div class="profile-picker" data-picker data-field="{{ key }}" data-multiple="{{ 'true' if key in multiple_fields else 'false' }}">
+<div class="profile-picker" data-picker data-field="{{ key }}" data-multiple="{{ 'true' if key in multiple_fields else 'false' }}"{% if key in ("location", "seniority") %} data-ranked{% endif %}>
   <input type="hidden" name="picker_present" value="{{ key }}">
   <label for="profile-{{ key }}">{{ label }}</label>
   <div class="picker-selected">
     {% for choice in current_choices(profile, key) %}
-      <span class="picker-chip"><input type="hidden" name="{{ key }}" value="{{ choice }}"><button type="button" aria-label="Quitar {{ choice }}">{{ choice }} <span aria-hidden="true">×</span></button></span>
+      <span class="picker-chip"><input type="hidden" name="{{ key }}" value="{{ choice }}">
+        {% if key in ("location", "seniority") %}<button type="button" data-move="-1" aria-label="Subir prioridad de {{ choice }}">↑</button><button type="button" data-move="1" aria-label="Bajar prioridad de {{ choice }}">↓</button>{% endif %}
+        <button type="button" aria-label="Quitar {{ choice }}">{{ choice }} <span aria-hidden="true">×</span></button></span>
     {% endfor %}
   </div>
   <div class="picker-control">
@@ -31,7 +33,7 @@
   </div>
 </div>
 {%- endmacro %}
-{% block title %}{{ {'landing':'Piques','profile':'Perfil','search':'Nueva búsqueda','history':'Historial','categories':'Rubros','tracking':'Registro','excel':'Importar / exportar','detail':'Oferta','mail':'Correo de postulación'}.get(page,'Piques') }} · Piques{% endblock %}
+{% block title %}{{ {'landing':'Piques','profile':'Perfil','history':'Historial','categories':'Rubros','tracking':'Registro','excel':'Importar / exportar','detail':'Oferta','mail':'Correo de postulación'}.get(page,'Piques') }} · Piques{% endblock %}
 {% block content %}
 {% if page == 'landing' %}
   <section class="onboarding">
@@ -44,85 +46,70 @@
     </div>
     {% if not google_ready %}<p class="fine">El acceso con Google se habilita al configurar la aplicación.</p>{% endif %}
   </section>
-{% elif page == 'search' %}
-  {{ heading('Nueva búsqueda', 'Consultá las bolsas oficiales con tus preferencias de trabajo.', 'Explorar / Nueva búsqueda') }}
-  <div class="form-split">
-    <form class="panel stack" method="post" rel="noopener" data-busy data-search>{{ token() }}
-      <div class="field-grid">
-        <label>Rubro<select name="rubro">{% for id, group in state.rubros.items() %}<option value="{{ id }}" data-terms="{{ group.terms }}" data-preferences="{{ state.preferences.get('by_rubro',{}).get(id,{})|tojson|forceescape }}" {% if id == selected %}selected{% endif %}>{{ group.name }}</option>{% endfor %}</select></label>
-        <label>Estrategia<select name="strategy"><option value="directa">Por cargo</option><option value="habilidades" {% if pref.strategy == 'habilidades' %}selected{% endif %}>Por habilidades</option><option value="primer-empleo" {% if pref.strategy == 'primer-empleo' %}selected{% endif %}>Primer empleo</option></select></label>
-      </div>
-      {{ input('terms','Cargos o palabras clave',pref.terms if pref.rubro == selected else state.rubros.get(selected, {}).get('terms','')) }}
-      {{ input('skills','Habilidades a incluir en la consulta',pref.get('skills','')) }}
-      <div class="field-grid">
-        <label>Modalidad<select name="mode">{{ options(modes, pref.get('mode'), 'Cualquiera') }}</select></label>
-        <label>Antigüedad del aviso<select name="days" aria-label="Antigüedad del aviso">{{ options(['7','14','30'], pref.get('days','14')) }}</select></label>
-        {{ input('location','Ciudad o región de trabajo',pref.get('location','')) }}
-        {{ input('country','País desde el que trabajás',pref.get('country',state.profile.country)) }}
-        {% if ai_ready %}<label>Días presenciales máximos para la evaluación con IA<input type="number" min="0" max="7" name="max_days" value="{{ pref.get('max_days','') }}"></label>{% endif %}
-      </div>
-      {% if ai_ready %}
-      {{ textarea('instructions','Instrucciones para la evaluación con IA',pref.get('instructions',''),3) }}
-      <p class="fine">Evitá incluir datos personales en estas instrucciones.</p>
-      {% endif %}
-      <div class="actions">
-        <button class="button dark" data-progress="Buscando…">{{ 'Ejecutar búsqueda de ejemplo' if is_demo else 'Buscar ofertas oficiales' }}</button>
-        <button class="button secondary" name="action" value="google" formtarget="_blank">Abrir Google <i class="arrow" aria-hidden="true"></i></button>
-      </div>
-    </form>
-    <aside class="stack">
-      <section class="panel support stack">
-        <h2>Cómo se busca</h2>
-        <ol class="workflow">
-          <li><strong>Elegí el criterio.</strong> Por cargo busca el puesto y sus equivalentes. Por habilidades amplía a puestos afines. Primer empleo prioriza trainee, junior y pasantías.</li>
-          <li><strong>Buscá ofertas oficiales.</strong> Piques consulta bolsas de empresas, aplica ubicación, modalidad, antigüedad y las exclusiones del rubro. Si un dato falta, puede aparecer para confirmar.</li>
-          <li><strong>Revisá el resultado.</strong> Las ofertas se guardan en esta búsqueda. La ficha muestra el aviso, el encaje y el enlace de postulación.</li>
-        </ol>
-        <p class="fine">Abrir Google consulta otros sitios oficiales en otra pestaña. Los resultados de esa búsqueda no se guardan en Piques.</p>
-        {% if not is_demo and not ai_ready %}<p class="fine">El análisis de IA está desactivado en el servidor. La búsqueda de ofertas funciona con los filtros.</p>{% endif %}
-      </section>
-    </aside>
-  </div>
 {% elif page == 'profile' %}
-  {{ heading('Mi perfil','Subí tu CV y elegí los cargos, habilidades y modalidades que querés usar para buscar.') }}
+  {{ heading('Mi perfil','Al guardar, Piques busca en fuentes oficiales con tus preferencias. Podés volver y cambiarlas en cualquier momento.') }}
   <form class="panel stack narrow" method="post" enctype="multipart/form-data" data-busy>{{ token() }}
     <div class="subsection">
       <h2>Currículum</h2>
       <label>Subir PDF o TXT<input type="file" name="cv_file" accept=".pdf,.txt"></label>
       {% if profile.cv_name %}<p class="fine">{{ profile.cv_name }}</p>{% endif %}
-      <p class="fine">Al guardar, Piques completa los campos vacíos con cargos y habilidades que detecta del catálogo. Usá Solo guardar si querés revisarlos antes de buscar. El archivo y su texto no se envían al modelo.</p>
+      <p class="fine">Piques completa los cargos y habilidades que falten con lo que detecta del catálogo. El CV completo queda en tu perfil.</p>
       <details><summary>Ver o editar el texto del CV</summary>{{ textarea('cv','Texto del CV',profile.cv,6) }}</details>
     </div>
     {{ input('name','Nombre',profile.name) }}
-    <div class="field-grid">
+    <section class="subsection stack" id="preferencias">
+      <h2>Preferencias de búsqueda</h2>
+      <p class="fine">Podés seleccionar varias opciones. En nivel y lugar, usá las flechas para poner primero los que más te interesan.</p>
+      <div class="field-grid">
       {{ profile_picker('target','Cargos de interés') }}
       {{ profile_picker('skills','Habilidades') }}
       {{ profile_picker('seniority','Seniority de interés') }}
       {{ profile_picker('work_mode','Modalidades de trabajo') }}
-      {{ profile_picker('location','Ciudad o región') }}
-      {{ profile_picker('country','País de residencia') }}
-    </div>
+      {{ profile_picker('location','Lugares que preferís') }}
+      {{ profile_picker('country','Países desde los que podés trabajar') }}
+      </div>
+      <div class="field-grid">
+        <label>Priorizar resultados
+          <select name="priority"><option value="encaje">Mejor encaje general</option><option value="seniority" {% if profile.priority == "seniority" %}selected{% endif %}>Primero el nivel</option><option value="location" {% if profile.priority == "location" %}selected{% endif %}>Primero el lugar</option></select>
+        </label>
+        <div class="field-grid">
+          {{ input('date_from','Publicadas desde',profile.date_from|default(''),'date') }}
+          {{ input('date_to','Publicadas hasta',profile.date_to|default(''),'date') }}
+        </div>
+      </div>
+      <p class="fine">Dejá las fechas vacías para buscar sin límite. Si indicás un rango, se incluyen los avisos cuya fecha publicada cae dentro de él.</p>
+      <fieldset class="check-group">
+        <legend>Rubros de interés</legend>
+        {% for identifier, group in rubros.items() %}
+          <label class="check"><input type="checkbox" name="search_rubros" value="{{ identifier }}" {% if identifier in current_choices(profile, 'search_rubros') %}checked{% endif %}> {{ group.name }}</label>
+        {% endfor %}
+        {{ input('new_rubros','Agregar rubros, separados por comas',request.form.get('new_rubros','')) }}
+      </fieldset>
+      <p class="fine">Los rubros orientan la búsqueda. También pueden aparecer puestos afines por sus tareas o habilidades.</p>
+      {% if rubros %}<a class="text-link" href="{{ url_for('categories') }}">Editar nombres y términos de mis rubros</a>{% endif %}
+    </section>
     {{ textarea('summary','Experiencia y notas',profile.summary,5) }}
     <div class="actions">
       <button class="button dark" name="action" value="search" data-progress="Buscando…">Guardar y buscar ofertas</button>
-      <button class="button secondary" name="action" value="save" data-progress="Guardando…">Solo guardar</button>
+
     </div>
   </form>
+  <form method="post" action="{{ url_for('search') }}" target="_blank" rel="noopener" class="profile-google">{{ token() }}<button name="action" value="google" class="button secondary">Consultar sitios oficiales en Google</button></form>
 {% elif page == 'categories' %}
-  {{ heading('Rubros','Elegí qué niveles priorizar, incluir o excluir en cada rubro.') }}
+  {{ heading('Rubros','Editá los nombres y términos que ayudan a encontrar puestos afines a tus intereses.') }}
   <div class="category-grid">
     {% for id, group in state.rubros.items() %}
     <form class="panel stack" method="post">{{ token() }}<input type="hidden" name="id" value="{{ id }}">
       <h2>{{ group.name }}</h2>
       {{ input('name','Nombre',group.name,required=true) }}
       {{ textarea('terms','Cargos y términos',group.terms,2) }}
-      <div class="levels">{% for level in levels %}<label>{{ level }}<select name="level_{{ loop.index0 }}">{{ options(rules, group.levels.get(level)) }}</select></label>{% endfor %}</div>
+
       <button class="button secondary">Guardar rubro</button>
     </form>
     {% endfor %}
     <form class="panel stack new-category" method="post">{{ token() }}
       <h2>Nuevo rubro</h2>{{ input('name','Nombre',required=true) }}{{ textarea('terms','Cargos y términos','',2) }}
-      <div class="levels">{% for level in levels %}<label>{{ level }}<select name="level_{{ loop.index0 }}">{{ options(rules, 'Incluir') }}</select></label>{% endfor %}</div>
+
       <button class="button dark">Crear rubro</button>
     </form>
   </div>
@@ -283,13 +270,13 @@
     {% for run in state.runs|reverse %}
     <details class="panel history">
       <summary><strong>{{ state.rubros.get(run.filters.rubro, {}).get('name','Búsqueda') }}</strong> · {{ run.at[:16]|replace('T',' ') }} · {{ run.results|length }} ofertas</summary>
-      <p>{{ run.filters.terms }}{% if run.filters.location %} · {{ run.filters.location }}{% endif %} · {{ run.model }}</p>
-      <p><a class="text-link" href="{{ url_for('offers', rubro=run.filters.rubro, run=run.id) }}">Ver los resultados de esta búsqueda <i class="arrow" aria-hidden="true"></i></a></p>
+      <p>{{ run.filters.roles|join(', ') if run.filters.roles is defined else run.filters.terms }}{% if run.filters.location %} · {{ run.filters.location }}{% endif %} · {{ run.model }}</p>
+      <p><a class="text-link" href="{{ url_for('offers', rubro=run.filters.rubro|default(none), run=run.id) }}">Ver los resultados de esta búsqueda <i class="arrow" aria-hidden="true"></i></a></p>
       {% if run.prompt %}<details><summary>Instrucciones usadas por el análisis</summary><p class="pre-line">{{ run.prompt }}</p></details>{% endif %}
       {% if run.suggestions %}<iframe class="suggestions" title="Búsquedas relacionadas de Google" src="{{ url_for('suggestions',identifier=run.id) }}" sandbox="allow-popups" loading="lazy"></iframe>{% endif %}
       <ul>{% for result in run.results %}{% if result.id in state.jobs %}<li><a class="text-link" href="{{ url_for('detail',identifier=result.id) }}">{{ result.title }} · {{ result.company }}</a></li>{% endif %}{% endfor %}</ul>
     </details>
-    {% else %}<div class="empty"><h2>Todavía no hay búsquedas</h2><a href="{{ url_for('search') }}" class="button dark">Nueva búsqueda <i class="arrow" aria-hidden="true"></i></a></div>{% endfor %}
+    {% else %}<div class="empty"><h2>Todavía no hay búsquedas</h2><a href="{{ url_for('profile') }}" class="button dark">Completar perfil <i class="arrow" aria-hidden="true"></i></a></div>{% endfor %}
   </div>
 {% elif page == 'excel' %}
   {{ heading('Importar y exportar','Abrí un respaldo de Piques o importá tu planilla de networking.') }}

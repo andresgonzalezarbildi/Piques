@@ -51,11 +51,11 @@ CATALOGS = {
     "seniority": LEVELS[:-1],
     "work_mode": MODES[:-1],
 }
-MULTIPLE_FIELDS = {"target", "skills", "seniority", "work_mode"}
+MULTIPLE_FIELDS = {"target", "skills", "seniority", "work_mode", "location", "country", "search_rubros"}
 
 
 def current_choices(profile, field):
-    value = profile.get(field, "")
+    value = profile.get(field) or ""
     if field in MULTIPLE_FIELDS:
         return [part.strip() for part in re.split(r"[,\n]", value) if part.strip()]
     return [value] if value else []
@@ -86,11 +86,3 @@ def suggest_choices(content):
         if len(candidates) == 1:
             matches[field] = candidates[0]
     return matches
-
-
-def profile_category(profile, rubros):
-    for role in current_choices(profile, "target"):
-        for group, roles in ROLES_BY_GROUP.items():
-            if group in rubros and role in roles:
-                return group
-    return next(iter(rubros), "")

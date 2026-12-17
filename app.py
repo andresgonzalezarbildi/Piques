@@ -1,6 +1,6 @@
 import base64
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime
 import hashlib
 from io import BytesIO
 import json
@@ -17,11 +17,11 @@ from dotenv import load_dotenv
 from flask import Flask, abort, flash, g, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 
-from domain import ENCAJE_CRITERIA, ENCAJE_STATUS, LEVELS, MODES, RULES, DETAIL_TAGS, INTEREST, match_breakdown, assess, choice, default_state, demo_jobs, norm, offer_tip, closing_label, upsert
-from integrations import DRIVE_SCOPE, PROMPTS, DriveStore, IntegrationError, ask_google, drive_headers, official_search_sites, remove_token, safe_url, save_token, token_request
-from job_feeds import discover_jobs
+from domain import ENCAJE_CRITERIA, ENCAJE_STATUS, LEVELS, MODES, RULES, DETAIL_TAGS, INTEREST, match_breakdown, assess, choice, day, default_state, demo_jobs, norm, offer_tip, closing_label, upsert
+from integrations import DRIVE_SCOPE, DriveStore, IntegrationError, ask_google, drive_headers, official_search_sites, remove_token, safe_url, save_token, token_request
+from job_feeds import discover_jobs, preference_rank
 from model_analysis import ANALYSIS_PROMPT, application_draft, evaluate_jobs
-from profile_catalog import CATALOGS, current_choices, MULTIPLE_FIELDS, ROLE_ALIASES, profile_category, suggest_choices
+from profile_catalog import CATALOGS, current_choices, MULTIPLE_FIELDS, ROLE_ALIASES, suggest_choices
 from mailer import GMAIL_SCOPE, application_email, send_with_gmail
 from text_content import description_blocks, model_text
 from tracking import CONTACT_FIELDS, APPLICATION_FIELDS, read_excel, write_excel
@@ -204,10 +204,8 @@ def logout():
 def offers():
     state = load_state()
     filters = request.args
-    selected = filters.get("rubro", "")
-    active = state["rubros"].get(selected)
-    if active is None and selected:
-        abort(404)
+    selected = {rubro for rubro in filters.getlist("rubro") if rubro in state["rubros"]}
+    active = state["rubros"].get(next(iter(selected))) if len(selected) == 1 else None
     run_id = filters.get("run", "")
     current_run = None
     if run_id:
@@ -216,101 +214,104 @@ def offers():
             abort(404)
     run_jobs = {job["id"] for job in current_run["results"] if isinstance(job, dict) and job.get("id")} if current_run else None
     rows = []
+    since, until = day(filters.get("since")), day(filters.get("until"))
+    single_currency = sum(bool(item) for item in filters.getlist("currency")) == 1
     for record in state["jobs"].values():
         if run_jobs is not None and record["id"] not in run_jobs:
             continue
-        if selected and selected not in record["rubros"]:
+        if selected and not selected.intersection(record["rubros"]):
             continue
         level = record["seniority"] if record["seniority"] != "Sin especificar" else record["inferred"] or "Sin especificar"
-        policies = [state["rubros"][rubro]["levels"].get(level, "Incluir") for rubro in record["rubros"]
-                    if rubro in state["rubros"] and (not selected or selected == rubro)]
-        if policies and all(rule == "Excluir" for rule in policies):
-            continue
         values = {"mode": record["mode"], "level": level, "interest": record["interest"],
                   "currency": record["currency"] if record["salary_value"] is not None else "", "eligibility": record["eligibility"]}
-        if any(filters.get(key) and filters[key] != value for key, value in values.items()):
+        if any(filters.getlist(key) and any(filters.getlist(key)) and value not in filters.getlist(key) for key, value in values.items()):
             continue
-        if filters.get("location") and norm(filters["location"]) not in norm(record["location"]):
+        if (places := filters.getlist("location")) and any(places) and not any(place and norm(place) in norm(record["location"]) for place in places):
             continue
-        if filters.get("tag") and filters["tag"] not in record["tags"]:
+        if (tags := filters.getlist("tag")) and any(tags) and not set(tags).intersection(record["tags"]):
             continue
         if filters.get("q") and norm(filters["q"]) not in norm(record["title"] + " " + record["company"]):
             continue
-        if filters.get("since") and (record["date"] or "") < filters["since"]:
-            continue
+        if since or until:
+            published = day(record["date"])
+            if not published or (since and published < since) or (until and published > until):
+                continue
         if (minimum := filters.get("salary", type=int)) is not None:
-            if filters.get("currency") and (record["salary_value"] is None or record["salary_value"] < minimum):
+            if single_currency and (record["salary_value"] is None or record["salary_value"] < minimum):
                 continue
         match, checks = assess(record, state["profile"])
-        rows.append({**record, "match": match, "level": level, "priority": "Priorizar" in policies,
+        rows.append({**record, "match": match, "level": level,
                      "tip": model_text(offer_tip(record, checks, now().date())), "closing": closing_label(record, now().date())})
-    if filters.get("sort") == "fecha":
+    prefs = profile_search(state)
+    order = filters.get("sort") or prefs["priority"]
+    def order_key(row):
+        score = row.get("ai_score")
+        fit = (score is not None, score if score is not None else row["match"] or 0)
+        priority = (0, 0) if order == "encaje" else preference_rank(row, {**prefs, "priority": order})
+        return (*priority, *fit, row["date"])
+
+    if order == "fecha":
         rows.sort(key=lambda row: row["date"], reverse=True)
-    elif filters.get("sort") == "sueldo" and filters.get("currency"):
+    elif order == "sueldo" and single_currency:
         rows.sort(key=lambda row: row["salary_value"] or -1, reverse=True)
     else:
-        rows.sort(
-            key=lambda row: (row["priority"], row.get("ai_score") is not None,
-                             row.get("ai_score") if row.get("ai_score") is not None else row["match"] or 0,
-                             row["date"]),
-            reverse=True,
-        )
-    return render_template("offers.html", state=state, jobs=rows, filters=filters, active=active, current_run=current_run)
+        rows.sort(key=order_key, reverse=True)
+    visible_groups = {group for job in state["jobs"].values() for group in job["rubros"]} | set(prefs["groups"])
+    locations = sorted({job["location"] for job in state["jobs"].values() if job["location"]}, key=norm)
+    return render_template("offers.html", state=state, jobs=rows, filters=filters, active=active,
+                           current_run=current_run, preferences=prefs, visible_groups=visible_groups, locations=locations, order=order)
 
 
 @app.route("/buscar", methods=["GET", "POST"])
 def search():
-    state = load_state()
     if request.method == "GET":
-        selected = request.args.get("rubro") or state["preferences"].get("last_rubro") or next(iter(state["rubros"]), "")
-        preferences = state["preferences"].get("by_rubro", {})
-        defaults = preferences.get(selected, profile_search(state, state["profile"], selected))
-        return render_template("forms.html", page="search", state=state, selected=selected, pref=defaults)
-    rubro = field("rubro")
-    if rubro not in state["rubros"]:
-        abort(400)
-    config = {"rubro": rubro, "terms": field("terms", 800) or state["rubros"][rubro]["terms"],
-              "strategy": choice(field("strategy"), list(PROMPTS), "directa"),
-              "mode": choice(field("mode"), MODES, ""), "location": field("location"),
-              "country": field("country"), "max_days": field("max_days", 1),
-              "days": choice(field("days"), ["7", "14", "30"], "14"), "instructions": field("instructions", 2000),
-              "levels": state["rubros"][rubro]["levels"], "skills": field("skills", 600)}
+        return redirect(url_for("profile", _anchor="preferencias"))
+    state = load_state()
+    config = profile_search(state)
     if field("action") == "google":
-        phrases = [term.replace('"', "").strip() for term in config["terms"].split(",")]
-        terms = " OR ".join(f'"{phrase}"' for phrase in phrases[:6] if phrase)
-        cutoff = now().date() - timedelta(days=int(config["days"]))
-        place = config["location"] or config["country"]
-        level = "junior OR trainee OR pasantía" if config["strategy"] == "primer-empleo" else ""
-        query = " ".join(part for part in (f"({terms})" if terms else "", "empleo vacante", place,
-                                          config["mode"], f"({level})" if level else "", f"after:{cutoff}",
+        groups = config["groups"].values()
+        expressions = [*config["roles"], *(group["name"] for group in groups)]
+        terms = " OR ".join(f'"{term.replace(chr(34), "")}"' for term in expressions[:6])
+        places = " OR ".join(f'"{place.replace(chr(34), "")}"' for place in (config["locations"] or config["countries"])[:5])
+        dates = [f"after:{config['date_from']}" if config["date_from"] else "",
+                 f"before:{config['date_to']}" if config["date_to"] else ""]
+        query = " ".join(part for part in (f"({terms})" if terms else "", "empleo OR vacante",
+                                          f"({places})" if places else "", *dates,
                                           f"({official_search_sites()})") if part)
         response = redirect("https://www.google.com/search?" + urlencode({"q": query}), code=303)
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
+    if not (config["roles"] or config["skills"] or config["groups"]):
+        flash("Elegí al menos un cargo, una habilidad o un rubro para buscar.")
+        return redirect(url_for("profile", _anchor="preferencias"), code=303)
     return run_search(state, config)
 
 
-def profile_search(state, profile, rubro):
-    modes = current_choices(profile, "work_mode")
-    return {"rubro": rubro, "terms": profile.get("target", ""), "skills": profile.get("skills", ""),
-            "strategy": "habilidades" if not profile.get("target") and profile.get("skills") else "directa",
-            "mode": modes[0] if len(modes) == 1 else "", "location": profile.get("location", ""),
-            "country": profile.get("country", ""), "days": "14", "max_days": "", "instructions": "",
-            "levels": state["rubros"].get(rubro, {}).get("levels", {})}
+def profile_search(state):
+    profile = state["profile"]
+    groups = {identifier: state["rubros"][identifier] for identifier in current_choices(profile, "search_rubros")
+              if identifier in state["rubros"]}
+    return {"roles": current_choices(profile, "target"), "skills": current_choices(profile, "skills"),
+            "locations": [place for place in current_choices(profile, "location") if place not in CATALOGS["country"]],
+            "countries": current_choices(profile, "country"),
+            "seniorities": current_choices(profile, "seniority"), "work_modes": current_choices(profile, "work_mode"),
+            "groups": groups, "priority": choice(profile.get("priority"), ("encaje", "seniority", "location"), "encaje"),
+            "date_from": profile.get("date_from", ""), "date_to": profile.get("date_to", "")}
 
 
 def run_search(state, config):
-    rubro = config["rubro"]
-    config["work_modes"] = [config["mode"]] if config["mode"] else current_choices(state["profile"], "work_mode")
     if session["mode"] == "demo":
-        found = list(demo_jobs(rubro))
-        meta = {"model": "Demo", "version": 1, "prompt": PROMPTS[config["strategy"]], "queries": [], "sources": []}
+        found = [{**job, "rubros": [group]} for group in config["groups"] or ("dev", "data", "automation")
+                 for job in demo_jobs(group)
+                 if (not config["date_from"] or job["date"] >= config["date_from"])
+                 and (not config["date_to"] or job["date"] <= config["date_to"])]
+        meta = {"model": "Demo", "version": 1, "prompt": "", "queries": [], "sources": []}
     else:
         try:
-            found, meta = discover_jobs({**config, "semantic": bool(app.config["GROQ_API_KEY"])}, now().date(), state["profile"])
+            found, meta = discover_jobs(config)
         except IntegrationError as exc:
             flash(str(exc))
-            return redirect(url_for("search", rubro=rubro), code=303)
+            return redirect(url_for("profile", _anchor="preferencias"), code=303)
         if found and not app.config["GROQ_API_KEY"]:
             flash("Se usaron filtros. El análisis de IA todavía no está configurado en el servidor.")
         try:
@@ -319,17 +320,16 @@ def run_search(state, config):
                 meta.update(model=app.config["GROQ_MODEL"], prompt=ANALYSIS_PROMPT)
         except IntegrationError as exc:
             flash(f"{exc} Se guardaron las ofertas con el orden de los filtros.")
+        found = [job for job in found if job.get("search_related", True)]
         if meta.get("unavailable"):
             flash("Algunas bolsas oficiales no respondieron. Se usaron las fuentes disponibles.")
     run_id = uuid4().hex
     with edit_state() as current:
-        records = [record for item in found if (record := upsert(current, item, rubro))]
-        current["preferences"].setdefault("by_rubro", {})[rubro] = config
-        current["preferences"]["last_rubro"] = rubro
+        records = [record for item in found if (record := upsert(current, item, ""))]
         current["runs"].append({"id": run_id, "at": now().isoformat(), "filters": config, **meta,
                                 "results": [{k: v for k, v in record.items() if k not in {"note", "draft", "interest"}} for record in records]})
-    flash(f"Se guardó la búsqueda con {len(records)} ofertas." if records else "Se guardó la búsqueda. No se encontraron ofertas con una fuente oficial admitida.")
-    return redirect(url_for("offers", rubro=rubro, run=run_id), code=303)
+    flash(f"Se guardó la búsqueda con {len(records)} ofertas." if records else "Se guardó la búsqueda. No se encontraron ofertas afines en las fuentes consultadas.")
+    return redirect(url_for("offers", run=run_id), code=303)
 
 
 @app.get("/sugerencias/<identifier>")
@@ -371,7 +371,7 @@ def profile():
     state = load_state()
     previous = state["profile"]
     if request.method == "GET":
-        return render_template("forms.html", page="profile", profile=previous)
+        return render_template("forms.html", page="profile", profile=previous, rubros=state["rubros"])
     values = {key: field(key, limit) for key, limit in (("name", 150), ("summary", 6000), ("cv", 22000))}
     for key, options in CATALOGS.items():
         if key not in request.form.getlist("picker_present"):
@@ -394,22 +394,43 @@ def profile():
                 raise ValueError("empty")
         except Exception:
             flash("No pude extraer texto. Usá un PDF con texto seleccionable, un TXT o pegá el contenido.")
-            return render_template("forms.html", page="profile", profile={**previous, **values}), 400
+            return render_template("forms.html", page="profile", profile={**previous, **values}, rubros=state["rubros"]), 400
         values["cv_name"] = Path(file.filename).name[:180]
     if values["cv"] and (values["cv"] != previous.get("cv") or (file and file.filename)):
         for key, suggested in suggest_choices(values["cv"]).items():
             if suggested and not values.get(key):
                 values[key] = suggested
+    from_raw, to_raw = field("date_from", 10), field("date_to", 10)
+    start, end = day(from_raw), day(to_raw)
+    values.update(date_from=from_raw, date_to=to_raw,
+                  priority=choice(field("priority"), ("encaje", "seniority", "location"), "encaje"),
+                  search_rubros=", ".join(dict.fromkeys(
+                      group for group in request.form.getlist("search_rubros") if group in state["rubros"]
+                  )))
+    if (from_raw and not start) or (to_raw and not end) or (start and end and start > end):
+        flash("Revisá el rango de fechas. Desde debe ser anterior o igual a Hasta.")
+        return render_template("forms.html", page="profile", profile={**previous, **values}, rubros=state["rubros"]), 400
     with edit_state() as current:
+        chosen = current_choices(values, "search_rubros")
+        for name in field("new_rubros", 800).split(","):
+            name = name.strip()[:80]
+            if not name:
+                continue
+            identifier = next((identifier for identifier, group in current["rubros"].items()
+                               if norm(group["name"]) == norm(name)), None)
+            if not identifier:
+                identifier = uuid4().hex
+                current["rubros"][identifier] = {"name": name, "terms": name,
+                                                  "levels": dict.fromkeys(LEVELS, "Incluir")}
+            chosen.append(identifier)
+        values["search_rubros"] = ", ".join(dict.fromkeys(chosen))
         current["profile"].update(values)
     flash("Perfil guardado.")
-    if field("action") == "search":
-        rubro = profile_category(values, current["rubros"])
-        if not rubro or not (values["target"] or values["skills"]):
-            flash("Elegí al menos un cargo o habilidad para iniciar la búsqueda.")
-            return redirect(url_for("profile"), code=303)
-        return run_search(current, profile_search(current, current["profile"], rubro))
-    return redirect(url_for("profile"), code=303)
+    config = profile_search(current)
+    if config["roles"] or config["skills"] or config["groups"]:
+        return run_search(current, config)
+    flash("Elegí un cargo, una habilidad o un rubro para empezar a buscar.")
+    return redirect(url_for("profile", _anchor="preferencias"), code=303)
 
 
 @app.route("/oferta/<identifier>", methods=["GET", "POST"])

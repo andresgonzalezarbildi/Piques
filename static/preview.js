@@ -11,28 +11,30 @@ if (form) {
   function show(filters) {
     const rubro = filters.get("rubro") || "";
     const query = fold(filters.get("q") || "");
-    const location = fold(filters.get("location") || "");
+    const locations = filters.getAll("location").map(fold);
     const since = filters.get("since") || "";
-    const tag = filters.get("tag") || "";
+    const until = filters.get("until") || "";
+    const tags = filters.getAll("tag");
     const minimum = filters.get("salary");
-    const currency = filters.get("currency");
+    const singleCurrency = filters.getAll("currency").length === 1;
     const sort = filters.get("sort");
     let visible = 0;
     let ordered = cards;
     if (sort === "fecha") {
       ordered = [...cards].sort((a, b) => b.job.date.localeCompare(a.job.date));
-    } else if (sort === "sueldo" && currency) {
+    } else if (sort === "sueldo" && singleCurrency) {
       ordered = [...cards].sort((a, b) => (b.job.salary_value ?? -1) - (a.job.salary_value ?? -1));
     }
     for (const { element, job } of ordered) {
       const values = { mode: job.mode, level: job.level, interest: job.interest,
         eligibility: job.eligibility, currency: job.salary_value === null ? "" : job.currency };
-      const exact = Object.entries(values).every(([key, value]) => !filters.get(key) || filters.get(key) === value);
+      const exact = Object.entries(values).every(([key, value]) => !filters.has(key) || filters.getAll(key).includes(value));
       const matches = exact && (!rubro || job.rubros.includes(rubro))
-        && (!tag || job.tags.includes(tag))
+        && (!tags.length || tags.some((tag) => job.tags.includes(tag)))
         && fold(job.title + " " + job.company).includes(query)
-        && fold(job.location).includes(location) && job.date >= since
-        && (!minimum || !currency || (job.salary_value !== null && job.salary_value >= Number(minimum)));
+        && (!locations.length || locations.some((place) => fold(job.location).includes(place)))
+        && (!since || (job.date && job.date >= since)) && (!until || (job.date && job.date <= until))
+        && (!minimum || !singleCurrency || (job.salary_value !== null && job.salary_value >= Number(minimum)));
       element.hidden = !matches;
       grid.append(element);
       if (matches) visible += 1;
@@ -46,7 +48,8 @@ if (form) {
     const filters = new URLSearchParams(location.search);
     for (const control of form.elements) {
       if (control.name) {
-        control.value = filters.get(control.name) || control.dataset.default || (control.name === "sort" ? "encaje" : "");
+        if (control.type === "checkbox") control.checked = filters.getAll(control.name).includes(control.value);
+        else control.value = filters.get(control.name) || control.dataset.default || (control.name === "sort" ? "encaje" : "");
       }
     }
     show(filters);
@@ -55,10 +58,8 @@ if (form) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const filters = new URLSearchParams(location.search);
-    for (const [name, value] of new FormData(form)) {
-      if (value) filters.set(name, value);
-      else filters.delete(name);
-    }
+    for (const control of form.elements) if (control.name) filters.delete(control.name);
+    for (const [name, value] of new FormData(form)) if (value) filters.append(name, value);
     history.pushState(null, "", filters.size ? `?${filters}` : location.pathname);
     show(filters);
   });

@@ -268,3 +268,14 @@ summary { width: fit-content; color: var(--green); font-weight: 650; }
 .posting-body ul, .req-list ul { margin-block: 0; padding-inline-start: 1.25rem; }
 .posting-body li + li, .req-list li + li { margin-block-start: 5px; }
 .req-list li span { display: block; margin-block-start: 3px; color: var(--muted); font-size: .78rem; }
+
+.offer-actions { margin-top: 16px; }
+.hero .offer-actions .button { margin-top: 0; }
+.profile-google { margin-top: 15px; }
+.picker-chip { display: inline-flex; align-items: center; gap: 1px; }
+.filter-box .filter-choice { margin-top: 0; min-width: 0; }
+.filter-choice > summary {
+  width: 100%; padding: 10px 9px; background: #FEFEFF; border: 1px solid var(--line);
+  border-radius: 6px; line-height: 1.2; color: var(--ink);
+}
+.filter-choice-list { display: grid; gap: 6px; padding: 8px 3px; max-height: 13rem; overflow-y: auto; }
