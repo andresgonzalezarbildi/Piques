@@ -46,6 +46,11 @@ class IntegrationError(Exception):
     pass
 
 
+class GoogleSessionExpired(IntegrationError):
+    def __init__(self):
+        super().__init__("Tu sesión de Google venció. Volvé a iniciar sesión.")
+
+
 def ask_google(method, url, **kwargs):
     timeout = kwargs.pop("timeout", 20)
     try:
@@ -53,6 +58,14 @@ def ask_google(method, url, **kwargs):
     except requests.RequestException as exc:
         raise IntegrationError("No se pudo conectar con Google. Probá de nuevo.") from exc
     if not response.ok:
+        if (url == GOOGLE_TOKEN and response.status_code == 400
+                and kwargs.get("data", {}).get("grant_type") == "refresh_token"):
+            try:
+                detail = response.json()
+            except ValueError:
+                detail = {}
+            if isinstance(detail, dict) and detail.get("error") == "invalid_grant":
+                raise GoogleSessionExpired()
         raise IntegrationError(f"Google devolvió un error ({response.status_code}). Revisá la conexión o la configuración.")
     return response.json()
 
@@ -81,18 +94,18 @@ def remove_token(instance, sid):
         db.execute("DELETE FROM credentials WHERE sid = ?", (sid,))
 
 
-def drive_headers(config, instance, sid):
+def drive_token(config, instance, sid, remembered_refresh=""):
     with open_db(instance) as db:
         row = db.execute("SELECT data FROM credentials WHERE sid = ? AND expires > ?", (sid, int(time.time()))).fetchone()
-    if not row:
-        raise IntegrationError("Tu sesión de Google venció. Volvé a iniciar sesión.")
-    token = json.loads(row[0])
+    token = json.loads(row[0]) if row else {"valid_until": 0}
+    if not token.get("refresh_token") and remembered_refresh:
+        token["refresh_token"] = remembered_refresh
     if token["valid_until"] <= time.time() + 60:
         if not token.get("refresh_token"):
-            raise IntegrationError("Tu sesión de Google venció. Volvé a iniciar sesión.")
+            raise GoogleSessionExpired()
         token.update(token_request(config, grant_type="refresh_token", refresh_token=token["refresh_token"]))
         save_token(instance, sid, token)
-    return {"Authorization": "Bearer " + token["access_token"]}
+    return token
 
 
 class DriveStore:
