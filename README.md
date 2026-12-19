@@ -62,7 +62,9 @@ Create a server key at [Groq Console](https://console.groq.com/keys) and set `GR
 
 The model receives job descriptions and categorized professional preferences for the evaluation. The CV file and full text stay outside model requests. Imports and application records use the Google Drive account connected by the user.
 
-Render's Free service can sleep and uses an ephemeral filesystem. After a restart or redeploy, you may need to sign in again. Your synced workspace stays in Google Drive. For a host with persistent disk, mount a private writable path for the instance directory and set `PIQUES_INSTANCE_PATH` to that absolute path.
+Piques remembers a Google session in the same browser for up to 30 days while Google's authorization is valid. It encrypts the refresh token before placing it in the HttpOnly session cookie, so Render's ephemeral filesystem can be recreated without asking the user to sign in again. Keep `SECRET_KEY` stable across deploys. For a manually created Render service, set a long random `SECRET_KEY` in its environment. The Blueprint already generates one. Your workspace stays in Google Drive.
+
+Google OAuth projects configured as External and Testing issue refresh tokens that expire after seven days when Drive access is requested. If Google expires or revokes authorization, sign in again to reconnect.
 
 ### Use the Netlify address
 
