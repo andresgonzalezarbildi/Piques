@@ -1,7 +1,8 @@
 import base64
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 import hashlib
+import hmac
 from io import BytesIO
 import json
 import os
@@ -14,11 +15,12 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
+from cryptography.fernet import Fernet, InvalidToken
 from flask import Flask, abort, flash, g, redirect, render_template, request, send_file, session, url_for
 from pypdf import PdfReader
 
 from domain import ENCAJE_CRITERIA, ENCAJE_STATUS, LEVELS, MODES, RULES, DETAIL_TAGS, INTEREST, match_breakdown, assess, choice, day, default_state, demo_jobs, norm, offer_tip, closing_label, upsert
-from integrations import DRIVE_SCOPE, DriveStore, IntegrationError, ask_google, drive_headers, official_search_sites, remove_token, safe_url, save_token, token_request
+from integrations import DRIVE_SCOPE, DriveStore, GoogleSessionExpired, IntegrationError, ask_google, drive_token, official_search_sites, remove_token, safe_url, save_token, token_request
 from job_feeds import discover_jobs, preference_rank
 from model_analysis import ANALYSIS_PROMPT, application_draft, evaluate_jobs
 from profile_catalog import CATALOGS, current_choices, MULTIPLE_FIELDS, ROLE_ALIASES, suggest_choices
@@ -49,11 +51,39 @@ for key in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GROQ_API_KEY", "GROQ_MO
 app.config["GROQ_MODEL"] = app.config["GROQ_MODEL"] or "openai/gpt-oss-20b"
 app.config["PUBLIC_URL"] = app.config["PUBLIC_URL"] or os.getenv("RENDER_EXTERNAL_URL") or "http://localhost:5000"
 app.config.update(SECRET_KEY=os.getenv("SECRET_KEY") or local_secret(), MAX_CONTENT_LENGTH=12 * 1024 * 1024,
+                  PERMANENT_SESSION_LIFETIME=timedelta(days=30), SESSION_REFRESH_EACH_REQUEST=False,
                   SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   SESSION_COOKIE_SECURE=app.config["PUBLIC_URL"].startswith("https://"))
 app.config["PIQUES_ALLOW_DEMO"] = os.getenv("PIQUES_ALLOW_DEMO", "1") == "1"
 app.config["PIQUES_GMAIL_SEND"] = os.getenv("PIQUES_GMAIL_SEND", "0") == "1"
 lock = RLock()
+
+def google_session_cipher():
+    key = hmac.digest(app.secret_key.encode(), b"piques:google-refresh-cookie:v1", "sha256")
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def remember_google_session(refresh_token):
+    if refresh_token:
+        session["google_refresh"] = google_session_cipher().encrypt(refresh_token.encode()).decode()
+        session.permanent = True
+
+
+def google_headers():
+    if "google_headers" not in g:
+        refresh_token = ""
+        if encrypted := session.get("google_refresh"):
+            try:
+                ttl = int(app.permanent_session_lifetime.total_seconds())
+                refresh_token = google_session_cipher().decrypt(encrypted.encode(), ttl=ttl).decode()
+            except InvalidToken:
+                pass
+        token = drive_token(app.config, instance, session["sid"], refresh_token)
+        if token.get("refresh_token") != refresh_token:
+            remember_google_session(token.get("refresh_token"))
+        g.google_headers = {"Authorization": "Bearer " + token["access_token"]}
+    return g.google_headers
+
 
 def now():
     return datetime.now(ZoneInfo("America/Montevideo"))
@@ -73,7 +103,7 @@ def load_state():
             g.path = instance / (session["sid"] + ".json")
             g.state = json.loads(g.path.read_text()) if g.path.exists() else default_state(True)
         else:
-            g.store = DriveStore(drive_headers(app.config, instance, session["sid"]))
+            g.store = DriveStore(google_headers())
             g.state = g.store.load() or default_state()
         g.state.setdefault("contacts", {})
         g.state.setdefault("applications", {})
@@ -117,6 +147,15 @@ def shared():
 @app.errorhandler(IntegrationError)
 def failed(error):
     return render_template("forms.html", page="error", error=str(error)), 502
+
+
+@app.errorhandler(GoogleSessionExpired)
+def google_session_expired(error):
+    if session.get("mode") == "google" and session.get("sid"):
+        remove_token(instance, session["sid"])
+    session.clear()
+    flash(str(error))
+    return redirect(url_for("landing"), code=303)
 
 
 @app.errorhandler(413)
@@ -189,6 +228,7 @@ def callback():
     session.clear()
     session.update(sid=sid, mode="google", account=user.get("name") or user.get("email", "Cuenta de Google"),
                    email=user.get("email", ""), gmail_send=GMAIL_SCOPE in token.get("scope", "").split())
+    remember_google_session(token.get("refresh_token"))
     return redirect(url_for("offers"))
 
 
@@ -514,7 +554,7 @@ def application_mail(identifier):
                 abort(403)
             if not attached or request.form.get("confirm") != "yes":
                 raise ValueError("Adjuntá tu CV en PDF y confirmá la revisión del correo.")
-            send_with_gmail(instance, drive_headers(app.config, instance, session["sid"]), message, job["id"])
+            send_with_gmail(instance, google_headers(), message, job["id"])
         except (ValueError, IntegrationError) as error:
             flash(str(error))
             return render_template("forms.html", page="mail", job=job, values=values, can_send=can_send), 400
