@@ -5,3 +5,4 @@ pypdf>=5,<8
 waitress>=3,<4
 openpyxl>=3.1,<4
 tzdata>=2025.1
+cryptography>=46,<49
