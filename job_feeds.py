@@ -10,7 +10,7 @@ import requests
 
 from domain import day, norm
 from integrations import IntegrationError, canonical_link, official_job_url, safe_url
-from profile_catalog import COUNTRIES, contains_term, role_terms
+from profile_catalog import COUNTRIES, contains_term, role_terms, location_matches
 from portal_search import fetch_portals
 from text_content import posting_text
 
@@ -211,7 +211,7 @@ def preference_rank(job, rules):
     levels, places = rules["seniorities"], rules["locations"]
     seniority = next((len(levels) - i + 1 for i, level in enumerate(levels) if level == job["seniority"]), 1 if levels and job["seniority"] == "Sin especificar" else 0)
     location = next((len(places) - i for i, place in enumerate(places)
-                     if contains_term(norm(job["location"]), place)), 0)
+                     if location_matches(job, place)), 0)
     if rules["priority"] == "location":
         return location, seniority
     if rules["priority"] == "seniority":
@@ -250,6 +250,8 @@ def merge_postings(jobs):
             existing = job
         else:
             existing["sources"] = list(dict.fromkeys([*existing["sources"], job["url"], *job["sources"]]))
+            if job.get("portal_match"):
+                existing["portal_match"] = True
             if not existing.get("description"):
                 existing["description"] = job.get("description", "")
             if not existing.get("date"):
@@ -315,7 +317,7 @@ def discover_jobs(rules):
         if preferred_levels and level in ("Senior", "Lead") and level not in preferred_levels:
             level_bonus = -10
         location_bonus = 12 if job["eligibility"] == "Compatible" else 3
-        place_bonus = 8 if any(contains_term(norm(job["location"]), p) for p in rules["locations"]) else 0
+        place_bonus = 8 if any(location_matches(job, p) for p in rules["locations"]) else 0
         score = (34 if title_hit else 16 if role_in_body else min(nearby * 7, 20)) + min(skill_hits * 7, 25)
         score += (12 if job["rubros"] else 0) + level_bonus + location_bonus + place_bonus
         if "Posible spam" in job.get("tags", []):
@@ -326,8 +328,12 @@ def discover_jobs(rules):
     ranked.sort(key=lambda match: match[0], reverse=True)
     related = [job for _, job in ranked if job["search_related"]]
     wider = [job for _, job in ranked if not job["search_related"]]
-    # Keep more strong matches and let IA reconsider a few adjacent roles.
-    candidates = [*related[:32], *wider[:4]]
+    # Keep all strong matches and let IA reconsider adjacent roles.
+    # Keep every matching vacancy. Portal results also remain inspectable even
+    # if the local heuristic missed a synonym or the card lacks a description.
+    portal_additional = [job for job in wider if job.get("portal_match")]
+    other_adjacent = [job for job in wider if not job.get("portal_match")][:4]
+    candidates = [*related, *portal_additional, *other_adjacent]
     meta = {"prompt": "", "version": 2, "queries": queries, "sources": sources, "suggestions": "",
             "model": "Fuentes oficiales + JobSpy", "source_report": reports, "query_limited": limited,
             "discovered": len(all_jobs), "unavailable": sum(report["status"] in ("No disponible", "Parcial") for report in reports)}

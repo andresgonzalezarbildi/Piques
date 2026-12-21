@@ -23,7 +23,7 @@ from domain import ENCAJE_CRITERIA, ENCAJE_STATUS, LEVELS, MODES, RULES, DETAIL_
 from integrations import DRIVE_SCOPE, DriveStore, GoogleSessionExpired, IntegrationError, ask_google, drive_token, official_search_sites, remove_token, safe_url, save_token, token_request
 from job_feeds import discover_jobs, preference_rank
 from model_analysis import ANALYSIS_PROMPT, application_draft, evaluate_jobs
-from profile_catalog import CATALOGS, current_choices, MULTIPLE_FIELDS, ROLE_ALIASES, suggest_choices
+from profile_catalog import CATALOGS, current_choices, MULTIPLE_FIELDS, ROLE_ALIASES, suggest_choices, LOCATION_FILTERS, location_matches
 from mailer import GMAIL_SCOPE, application_email, send_with_gmail
 from text_content import description_blocks, model_text
 from tracking import CONTACT_FIELDS, APPLICATION_FIELDS, read_excel, write_excel
@@ -266,7 +266,7 @@ def offers():
                   "currency": record["currency"] if record["salary_value"] is not None else "", "eligibility": record["eligibility"]}
         if any(filters.getlist(key) and any(filters.getlist(key)) and value not in filters.getlist(key) for key, value in values.items()):
             continue
-        if (places := filters.getlist("location")) and any(places) and not any(place and norm(place) in norm(record["location"]) for place in places):
+        if (places := filters.getlist("location")) and any(places) and not any(place and location_matches(record, place) for place in places):
             continue
         if (tags := filters.getlist("tag")) and any(tags) and not set(tags).intersection(record["tags"]):
             continue
@@ -288,7 +288,7 @@ def offers():
         score = row.get("ai_score")
         fit = (score if score is not None else row.get("discovery_score") if row.get("discovery_score") is not None else row["match"] or 0, score is not None)
         priority = (0, 0) if order == "encaje" else preference_rank(row, {**prefs, "priority": order})
-        return (*priority, *fit, row["date"])
+        return ("Por revisar" not in row.get("tags", []), *priority, *fit, row["date"])
 
     if order == "fecha":
         rows.sort(key=lambda row: row["date"], reverse=True)
@@ -297,9 +297,24 @@ def offers():
     else:
         rows.sort(key=order_key, reverse=True)
     visible_groups = {group for job in state["jobs"].values() for group in job["rubros"]} | set(prefs["groups"])
-    locations = sorted({job["location"] for job in state["jobs"].values() if job["location"]}, key=norm)
-    return render_template("offers.html", state=state, jobs=rows, filters=filters, active=active,
-                           current_run=current_run, preferences=prefs, visible_groups=visible_groups, locations=locations, order=order)
+    # Stable location catalog: selected legacy/custom filters remain selectable,
+    # but raw LinkedIn/Indeed locations never populate the menu.
+    locations = list(dict.fromkeys([*LOCATION_FILTERS, *prefs["locations"], *(value for value in filters.getlist("location") if value)]))
+    view = "lista" if filters.get("view") == "lista" else "tarjetas"
+    total = len(rows)
+    show_all = filters.get("show") == "all" or view == "lista" or bool(getattr(g, "static_preview", False))
+    limit = total if show_all else max(24, filters.get("show", 24, type=int))
+    shown = rows[:limit]
+    def results_url(**changes):
+        args = {key: filters.getlist(key) for key in filters if key not in {"show", "view"}}
+        args.update(changes)
+        return url_for("offers", **args)
+    return render_template("offers.html", state=state, jobs=shown, filters=filters, active=active,
+                           current_run=current_run, preferences=prefs, visible_groups=visible_groups, locations=locations, order=order,
+                           total=total, view=view, shown=len(shown),
+                           more_url=results_url(view="tarjetas", show=limit+24, _anchor="offer-"+rows[limit]["id"]) if limit < total else "",
+                           list_url=results_url(view="lista", show="all", _anchor="results-title"),
+                           cards_url=results_url(view="tarjetas", _anchor="results-title"))
 
 
 @app.route("/buscar", methods=["GET", "POST"])
@@ -354,6 +369,9 @@ def run_search(state, config):
             return redirect(url_for("profile", _anchor="preferencias"), code=303)
         if found and not app.config["GROQ_API_KEY"]:
             flash("Se usaron filtros. El análisis de IA todavía no está configurado en el servidor.")
+        # Remember local matches before IA can revise their classification.
+        for job in found:
+            job["local_related"] = job.get("search_related", True)
         try:
             # Evaluate the strongest candidates plus a few adjacent jobs;
             # keep the rest of the relevant deterministic shortlist.
@@ -371,7 +389,12 @@ def run_search(state, config):
                 meta.update(model=app.config["GROQ_MODEL"], prompt=ANALYSIS_PROMPT, analyzed=analyzed)
         except IntegrationError as exc:
             flash(f"{exc} Se guardaron las ofertas con el orden de los filtros.")
-        found = [job for job in found if job.get("search_related", True)]
+        # IA helps prioritize rather than silently deleting search matches.
+        found = [job for job in found if job.get("search_related", True) or job.get("local_related") or job.get("portal_match")]
+        for job in found:
+            if not job.get("search_related", True):
+                job["tags"] = list(dict.fromkeys([*job.get("tags", []), "Por revisar"]))
+                job["tag_reason"] = "Coincidencia de búsqueda con encaje no confirmado." + (" " + job["tag_reason"] if job.get("tag_reason") else "")
         if meta.get("unavailable"):
             flash("Algunas fuentes no respondieron por completo. Se usaron las disponibles.")
     run_id = uuid4().hex
@@ -429,7 +452,11 @@ def profile():
             values[key] = previous.get(key, "")
             continue
         legacy = current_choices(previous, key)
-        picks = [option for option in dict.fromkeys(request.form.getlist(key)) if option in options or option in legacy]
+        picks = []
+        for option in dict.fromkeys(value.strip() for value in request.form.getlist(key)):
+            custom = key in {"target", "skills", "location"} and 1 <= len(option) <= 80 and not any(c in option for c in ",\r\n")
+            if option and (option in options or option in legacy or custom):
+                picks.append(option)
         values[key] = ", ".join(picks[:30]) if key in MULTIPLE_FIELDS else next(iter(picks), "")
     file = request.files.get("cv_file")
     if file and file.filename:

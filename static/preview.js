@@ -18,6 +18,17 @@ if (form) {
     const minimum = filters.get("salary");
     const singleCurrency = filters.getAll("currency").length === 1;
     const sort = filters.get("sort");
+    const list = filters.get("view") === "lista";
+    grid.classList.toggle("list-view", list);
+    for (const link of document.querySelectorAll("[data-results-view]")) {
+      const active = (link.dataset.resultsView === "lista") === list;
+      link.classList.toggle("active", active);
+      if (active) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+      const destination = new URLSearchParams(filters);
+      destination.set("view", link.dataset.resultsView);
+      link.href = "?" + destination.toString() + "#results-title";
+    }
     let visible = 0;
     let ordered = cards;
     if (sort === "fecha") {
@@ -32,7 +43,14 @@ if (form) {
       const matches = exact && (!rubro || job.rubros.includes(rubro))
         && (!tags.length || tags.some((tag) => job.tags.includes(tag)))
         && fold(job.title + " " + job.company).includes(query)
-        && (!locations.length || locations.some((place) => fold(job.location).includes(place)))
+        && (!locations.length || locations.some((place) => {
+          const loc = fold(job.location);
+          if (place === "uruguay") return /uruguay|montevideo|maldonado|punta del este/.test(loc);
+          if (place === "maldonado") return /maldonado|punta del este|san carlos|piriapolis|punta ballena|pan de azucar/.test(loc);
+          if (place === "latinoamerica") return /latinoamerica|latam|latin america|uruguay/.test(loc);
+          if (place === "remoto desde uruguay") return job.mode === "Remoto" && /uruguay|latinoamerica|latam|latin america|worldwide/.test(loc);
+          return loc.includes(place);
+        }))
         && (!since || (job.date && job.date >= since)) && (!until || (job.date && job.date <= until))
         && (!minimum || !singleCurrency || (job.salary_value !== null && job.salary_value >= Number(minimum)));
       element.hidden = !matches;
@@ -46,12 +64,28 @@ if (form) {
 
   function restore() {
     const filters = new URLSearchParams(location.search);
+    const locationOptions = form.querySelector("#menu-location [data-filter-options]");
+    for (const place of filters.getAll("location")) {
+      if (!locationOptions || Array.from(locationOptions.querySelectorAll("input")).some(input => input.value === place)) continue;
+      const label = document.createElement("label");
+      label.className = "check";
+      label.dataset.filterOption = place;
+      const field = document.createElement("input");
+      field.type = "checkbox";
+      field.name = "location";
+      field.value = place;
+      const caption = document.createElement("span");
+      caption.textContent = place;
+      label.append(field, caption);
+      locationOptions.prepend(label);
+    }
     for (const control of form.elements) {
       if (control.name) {
         if (control.type === "checkbox") control.checked = filters.getAll(control.name).includes(control.value);
-        else control.value = filters.get(control.name) || control.dataset.default || (control.name === "sort" ? "encaje" : "");
+        else control.value = filters.get(control.name) || control.dataset.default || (control.name === "sort" ? "encaje" : control.name === "view" ? "tarjetas" : "");
       }
     }
+    form.querySelectorAll("[data-filter-picker]").forEach(picker => picker.dispatchEvent(new Event("refresh-filter")));
     show(filters);
   }
 
