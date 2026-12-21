@@ -10,7 +10,7 @@ from text_content import model_text
 LEVELS = ["Trainee", "Junior", "Semi Senior", "Senior", "Lead", "Sin especificar"]
 MODES = ["Remoto", "Híbrido", "Presencial", "Sin indicar"]
 RULES = ["Priorizar", "Incluir", "Excluir"]
-DETAIL_TAGS = ["Republicada", "Aviso genérico", "Bolsa de talento", "Posible fraude", "Posible spam"]
+DETAIL_TAGS = ["Republicada", "Aviso genérico", "Bolsa de talento", "Posible fraude", "Posible spam", "Por revisar"]
 INTEREST = ["Sin marcar", "Me interesa", "Postulada", "Descartada"]
 
 

@@ -10,16 +10,9 @@
 <label>{{ label }}<textarea name="{{ name }}" rows="{{ rows }}">{{ value or '' }}</textarea></label>
 {%- endmacro %}
 {% macro profile_picker(key, label) -%}
-<div class="profile-picker" data-picker data-field="{{ key }}" data-multiple="{{ 'true' if key in multiple_fields else 'false' }}"{% if key in ("location", "seniority") %} data-ranked{% endif %}>
+<div class="profile-picker" data-picker data-field="{{ key }}" data-multiple="{{ 'true' if key in multiple_fields else 'false' }}"{% if key in ("target", "skills", "location") %} data-custom{% endif %}{% if key in ("location", "seniority") %} data-ranked{% endif %}>
   <input type="hidden" name="picker_present" value="{{ key }}">
   <label for="profile-{{ key }}">{{ label }}</label>
-  <div class="picker-selected">
-    {% for choice in current_choices(profile, key) %}
-      <span class="picker-chip"><input type="hidden" name="{{ key }}" value="{{ choice }}">
-        {% if key in ("location", "seniority") %}<button type="button" data-move="-1" aria-label="Subir prioridad de {{ choice }}">↑</button><button type="button" data-move="1" aria-label="Bajar prioridad de {{ choice }}">↓</button>{% endif %}
-        <button type="button" aria-label="Quitar {{ choice }}">{{ choice }} <span aria-hidden="true">×</span></button></span>
-    {% endfor %}
-  </div>
   <div class="picker-control">
     <input id="profile-{{ key }}" type="search" placeholder="Escribí para filtrar" autocomplete="off"
            role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="profile-options-{{ key }}">
@@ -28,8 +21,16 @@
         <button type="button" id="choice-{{ key }}-{{ loop.index }}" role="option" aria-selected="false" tabindex="-1"
                 data-choice="{{ choice }}" data-alias="{{ role_aliases.get(choice, ())|join(' ') if key == 'target' else '' }}">{{ choice }}</button>
       {% endfor %}
+      {% if key in ("target", "skills", "location") %}<button type="button" class="picker-custom" id="custom-{{ key }}" role="option" aria-selected="false" tabindex="-1" data-picker-custom hidden>Agregar valor escrito</button>{% endif %}
       <p class="picker-empty fine" hidden>Sin coincidencias.</p>
     </div>
+  </div>
+  <div class="picker-selected">
+    {% for choice in current_choices(profile, key) %}
+      <span class="picker-chip"><input type="hidden" name="{{ key }}" value="{{ choice }}">
+        {% if key in ("location", "seniority") %}<button type="button" data-move="-1" aria-label="Subir prioridad de {{ choice }}">↑</button><button type="button" data-move="1" aria-label="Bajar prioridad de {{ choice }}">↓</button>{% endif %}
+        <button type="button" aria-label="Quitar {{ choice }}">{{ choice }} <span aria-hidden="true">×</span></button></span>
+    {% endfor %}
   </div>
 </div>
 {%- endmacro %}
@@ -60,7 +61,7 @@
     <section class="subsection stack" id="preferencias">
       <h2>Preferencias de búsqueda</h2>
       <p class="fine">Podés seleccionar varias opciones. En nivel y lugar, usá las flechas para poner primero los que más te interesan.</p>
-      <div class="field-grid">
+      <div class="field-grid profile-pickers">
       {{ profile_picker('target','Cargos de interés') }}
       {{ profile_picker('skills','Habilidades') }}
       {{ profile_picker('seniority','Seniority de interés') }}

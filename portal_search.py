@@ -13,7 +13,7 @@ from integrations import official_job_url, safe_url
 from profile_catalog import LOCATIONS, ROLES_BY_GROUP, role_terms
 
 MAX_QUERIES = 6
-RESULTS_PER_QUERY = 12
+RESULTS_PER_QUERY = 24
 log = logging.getLogger(__name__)
 
 
@@ -55,7 +55,9 @@ def plan_queries(rules):
         terms.extend(rules["skills"])
     terms = list(dict.fromkeys(term.strip() for term in terms if term.strip()))
     uruguayan_cities = {norm(p) for p in LOCATIONS[:LOCATIONS.index("Buenos Aires")]}
-    local = [p for p in places if norm(p) in uruguayan_cities]
+    foreign_cities = {norm(p) for p in LOCATIONS[LOCATIONS.index("Buenos Aires"):] }
+    local = [p for p in places if norm(p) in uruguayan_cities or
+             ("uruguay" in countries and norm(p) not in foreign_cities | {"uruguay", "remoto desde uruguay", "latinoamerica"})]
     # Country-wide queries cover Montevideo/remote roles; give the most preferred
     # explicit cities dedicated coverage too, rather than filtering them exactly.
     candidates = []
@@ -116,7 +118,7 @@ def normalize_portal(item, level_from_title):
             "description": description[:12000], "requirements": [],
             "location": location, "mode": mode, "seniority": level_from_title(title),
             "date": published, "kind": text(item.get("job_type")), "status": "Sin verificar",
-            "tags": tags, "tag_reason": reason}
+            "tags": tags, "tag_reason": reason, "portal_match": True}
 
 
 def fetch_portals(rules, level_from_title):

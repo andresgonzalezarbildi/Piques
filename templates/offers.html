@@ -1,12 +1,21 @@
 {% extends 'base.html' %}
-{% macro filters_check(label, field, choices, params) -%}
-  <details class="filter-choice">
-    {% set selected = params.getlist(field) %}
-    <summary>{{ label }}{% if selected %} · {{ selected|length }}{% endif %}</summary>
-    <div class="filter-choice-list">
-      {% for value in choices %}<label class="check"><input type="checkbox" name="{{ field }}" value="{{ value }}" {% if value in selected %}checked{% endif %}> {{ value }}</label>{% endfor %}
+{% macro filters_check(label, field, choices, params, custom=false) -%}
+  {% set selected = params.getlist(field) %}
+  <div class="filter-choice" data-filter-picker {% if custom %}data-custom{% endif %}>
+    <span class="field-label" id="label-{{ field }}">{{ label }}</span>
+    <button class="filter-trigger" type="button" aria-labelledby="label-{{ field }} value-{{ field }}" aria-expanded="false" aria-controls="menu-{{ field }}">
+      <span id="value-{{ field }}" data-filter-value>{{ selected|join(', ') if selected else 'Todos' }}</span><span class="chevron" aria-hidden="true"></span>
+    </button>
+    <div class="filter-menu" id="menu-{{ field }}" hidden>
+      <input type="search" aria-label="Buscar {{ label|lower }}" placeholder="Escribí para buscar…" autocomplete="off" data-filter-search>
+      <div class="filter-choice-list" data-filter-options>
+        {% for value in choices %}<label class="check" data-filter-option="{{ value }}"><input type="checkbox" name="{{ field }}" value="{{ value }}" {% if value in selected %}checked{% endif %}> <span>{{ value }}</span></label>{% endfor %}
+      </div>
+      {% if custom %}<button type="button" class="filter-add" data-filter-add hidden>Usar ubicación escrita</button>{% endif %}
+      <p class="fine filter-empty" data-filter-empty hidden>Sin coincidencias.</p>
+      <div class="filter-menu-actions"><button type="button" class="text-link" data-filter-clear>Limpiar</button><button type="button" class="text-link" data-filter-done>Listo</button></div>
     </div>
-  </details>
+  </div>
 {%- endmacro %}
 {% block title %}Ofertas · Piques{% endblock %}
 {% block content %}
@@ -28,7 +37,7 @@
     <div class="hero-art" aria-hidden="true"><span></span><span></span><span></span></div>
   </section>
   <section class="offers-body" aria-labelledby="results-title">
-    <div class="section-line"><div><h2 id="results-title">{{ "Resultados de esta búsqueda" if current_run else "Ofertas guardadas" if not is_demo else "Oportunidades" }}</h2><p id="result-count" aria-live="polite">{{ jobs|length }} {{ 'oferta' if jobs|length == 1 else 'ofertas' }}{{ ' de ejemplo' if is_demo else '' }}</p></div>{% if not g.static_preview %}<a class="text-link" href="{{ url_for('categories') }}">Configurar rubros <span class="arrow" aria-hidden="true"></span></a>{% endif %}</div>
+    <div class="section-line"><div><h2 id="results-title">{{ "Resultados de esta búsqueda" if current_run else "Ofertas guardadas" if not is_demo else "Oportunidades" }}</h2><p id="result-count" aria-live="polite">{% if shown < total %}Mostrando {{ shown }} de {{ total }} ofertas{% else %}{{ total }} {{ 'oferta' if total == 1 else 'ofertas' }}{% endif %}{{ ' de ejemplo' if is_demo else '' }}</p></div>{% if not g.static_preview %}<a class="text-link" href="{{ url_for('categories') }}">Configurar rubros <span class="arrow" aria-hidden="true"></span></a>{% endif %}</div>
     {% if current_run %}
       {% set criteria = current_run.filters %}
       <div class="search-summary">
@@ -61,8 +70,10 @@
     <form method="get" class="filter-box"{% if g.static_preview %} data-preview-filters{% endif %}>
       {% if g.static_preview and active %}<input type="hidden" name="rubro" value="{{ filters.rubro }}">{% endif %}
       {% if current_run %}<input type="hidden" name="run" value="{{ current_run.id }}">{% endif %}
+      <input type="hidden" name="view" value="{{ view }}">
       <div class="filters">
         <label class="search-field"><span>Cargo o empresa</span><input type="search" placeholder="Buscar en ofertas" name="q" value="{{ filters.get('q','') }}"></label>
+        {{ filters_check('Ubicación', 'location', locations, filters, custom=true) }}
         {{ filters_check('Modalidad', 'mode', modes, filters) }}
         {{ filters_check('Nivel', 'level', levels, filters) }}
         <label><span>Orden</span><select name="sort">
@@ -72,10 +83,9 @@
         </select></label>
         <button class="button filter-action" type="submit">Filtrar <span aria-hidden="true">→</span></button>
       </div>
-      <details {% if filters.get('location') or filters.get('interest') or filters.get('since') or filters.get('until') or filters.get('currency') or filters.get('eligibility') or filters.get('tag') or filters.get('rubro') %}open{% endif %}>
+      <details class="advanced-filters" {% if filters.get('interest') or filters.get('since') or filters.get('until') or filters.get('currency') or filters.get('eligibility') or filters.get('tag') or filters.get('rubro') %}open{% endif %}>
         <summary>Más filtros sobre estas ofertas</summary>
         <div class="field-grid compact">
-          {% if locations %}{{ filters_check('Ubicación publicada', 'location', locations, filters) }}{% endif %}
           {{ filters_check('Compatibilidad geográfica', 'eligibility', ['Compatible','Por confirmar','Incompatible'], filters) }}
           {{ filters_check('Interés', 'interest', interests, filters) }}
           <label>Publicadas desde<input type="date" name="since" value="{{ filters.get('since','') }}"></label>
@@ -84,23 +94,39 @@
           <label>Sueldo mínimo mensual<input type="number" min="0" name="salary" placeholder="Elegí una moneda" value="{{ filters.get('salary','') }}"></label>
           {{ filters_check('Etiqueta', 'tag', tags, filters) }}
           {% if visible_groups and not g.static_preview %}
-            <details class="filter-choice"><summary>Rubros {% if filters.getlist('rubro') %}· {{ filters.getlist('rubro')|length }}{% endif %}</summary>
-              <div class="filter-choice-list">
-              {% for identifier, group in state.rubros.items() if identifier in visible_groups %}
-                <label class="check"><input type="checkbox" name="rubro" value="{{ identifier }}" {% if identifier in filters.getlist('rubro') %}checked{% endif %}> {{ group.name }}</label>
-              {% endfor %}
+            {% set group_options = namespace(values=[]) %}
+            {% for identifier, group in state.rubros.items() if identifier in visible_groups %}
+              {% set group_options.values = group_options.values + [(identifier, group.name)] %}
+            {% endfor %}
+            <div class="filter-choice" data-filter-picker>
+              <span class="field-label" id="label-rubro">Rubros</span>
+              <button class="filter-trigger" type="button" aria-labelledby="label-rubro value-rubro" aria-expanded="false" aria-controls="menu-rubro"><span id="value-rubro" data-filter-value>{% if filters.getlist('rubro') %}{{ filters.getlist('rubro')|length }} seleccionados{% else %}Todos{% endif %}</span><span class="chevron" aria-hidden="true"></span></button>
+              <div class="filter-menu" id="menu-rubro" hidden>
+                <input type="search" placeholder="Escribí para buscar…" data-filter-search aria-label="Buscar rubros" autocomplete="off">
+                <div class="filter-choice-list" data-filter-options>{% for identifier, name in group_options.values %}
+                  <label class="check" data-filter-option="{{ name }}"><input type="checkbox" name="rubro" value="{{ identifier }}" {% if identifier in filters.getlist('rubro') %}checked{% endif %}><span>{{ name }}</span></label>{% endfor %}
+                </div>
+                <p class="fine filter-empty" data-filter-empty hidden>Sin coincidencias.</p>
+                <div class="filter-menu-actions"><button type="button" class="text-link" data-filter-clear>Limpiar</button><button type="button" class="text-link" data-filter-done>Listo</button></div>
               </div>
-            </details>
+            </div>
           {% endif %}
         </div>
       </details>
     </form>
     {% if jobs %}
-      <div class="offer-grid">
+      <div class="results-toolbar">
+        <span class="fine">Vista</span>
+        <div class="view-switch">
+          <a href="{{ cards_url }}" data-results-view="tarjetas" class="{{ 'active' if view == 'tarjetas' else '' }}" {% if view == 'tarjetas' %}aria-current="true"{% endif %}>Tarjetas</a>
+          <a href="{{ list_url }}" data-results-view="lista" class="{{ 'active' if view == 'lista' else '' }}" {% if view == 'lista' %}aria-current="true"{% endif %}>Lista completa</a>
+        </div>
+      </div>
+      <div class="offer-grid{% if view == 'lista' %} list-view{% endif %}">
         {% for job in jobs %}
-        <article class="offer-card"{% if g.static_preview %} data-offer="{{ job|tojson|forceescape }}"{% endif %}>
+        <article id="offer-{{ job.id }}" class="offer-card"{% if g.static_preview %} data-offer="{{ job|tojson|forceescape }}"{% endif %}>
           <div class="card-top"><span class="monogram tone-{{ loop.index0 % 4 }}" aria-hidden="true">{{ job.company[:2]|upper }}</span><span class="tag subtle">{{ job.level }}</span></div>
-          <h3><a href="{{ url_for('detail', identifier=job.id, run=filters.get('run') or none) }}">{{ job.title }}</a></h3>
+          <h3><a href="{{ url_for('detail', identifier=job.id, run=filters.get('run') or none) }}">{{ job.title }}</a><span class="list-level tag subtle">{{ job.level }}</span></h3>
           <p class="company">{{ job.company }} <span class="card-source">· {{ job.source }}</span></p>
           <p class="place"><strong>{{ job.mode }}</strong>{% if job.location %} · {{ job.location }}{% endif %}{% if job.mode == 'Híbrido' %} · {{ (job.onsite_days|string + ' días presenciales') if job.onsite_days is not none else 'días a confirmar' }}{% endif %}</p>
           <div class="quick-tip"><strong>El pique</strong><p>{{ job.tip }}</p></div>
@@ -114,6 +140,7 @@
         </article>
         {% endfor %}
       </div>
+      {% if more_url %}<div class="more-results"><a class="button secondary" href="{{ more_url }}">Ver más ofertas</a><a class="text-link" href="{{ list_url }}">Ver lista completa ({{ total }})</a></div>{% endif %}
       {% if g.static_preview %}<div class="empty" id="no-results" hidden><h3>Sin ofertas para estos filtros</h3><p>Probá otra combinación.</p></div>{% endif %}
     {% else %}
       <div class="empty"><h3>Sin ofertas para estos filtros</h3><p>Probá otros filtros o ajustá tus preferencias en Mi perfil.</p><a href="{{ url_for('profile', _anchor='preferencias') }}" class="button">Editar preferencias</a></div>

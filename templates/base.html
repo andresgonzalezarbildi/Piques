@@ -6,11 +6,8 @@
   <meta name="theme-color" content="#101C38">
   <title>{% block title %}Piques{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
-  {% if g.static_preview %}
-  <script defer src="{{ url_for('static', filename='preview.js') }}"></script>
-  {% else %}
   <script defer src="{{ url_for('static', filename='app.js') }}"></script>
-  {% endif %}
+  {% if g.static_preview %}<script defer src="{{ url_for('static', filename='preview.js') }}"></script>{% endif %}
 </head>
 <body>
 {% macro token() -%}<input type="hidden" name="csrf" value="{{ csrf }}">{%- endmacro %}
