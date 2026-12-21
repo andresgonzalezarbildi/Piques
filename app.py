@@ -286,7 +286,7 @@ def offers():
     order = filters.get("sort") or prefs["priority"]
     def order_key(row):
         score = row.get("ai_score")
-        fit = (score is not None, score if score is not None else row["match"] or 0)
+        fit = (score if score is not None else row.get("discovery_score") if row.get("discovery_score") is not None else row["match"] or 0, score is not None)
         priority = (0, 0) if order == "encaje" else preference_rank(row, {**prefs, "priority": order})
         return (*priority, *fit, row["date"])
 
@@ -355,14 +355,25 @@ def run_search(state, config):
         if found and not app.config["GROQ_API_KEY"]:
             flash("Se usaron filtros. El análisis de IA todavía no está configurado en el servidor.")
         try:
-            analyzed = evaluate_jobs(app.config, found, state["profile"], config)
+            # Evaluate the strongest candidates plus a few adjacent jobs;
+            # keep the rest of the relevant deterministic shortlist.
+            direct = [job for job in found if job.get("search_related")]
+            adjacent = [job for job in found if not job.get("search_related")]
+            shortlist = [*direct[:12], *adjacent[:4]]
+            analyzed = 0
+            for offset in range(0, len(shortlist), 8):
+                try:
+                    analyzed += evaluate_jobs(app.config, shortlist[offset:offset+8], state["profile"], config)
+                except IntegrationError as exc:
+                    flash(f"{exc} Se conservó la preselección de las ofertas no evaluadas.")
+                    break
             if analyzed:
-                meta.update(model=app.config["GROQ_MODEL"], prompt=ANALYSIS_PROMPT)
+                meta.update(model=app.config["GROQ_MODEL"], prompt=ANALYSIS_PROMPT, analyzed=analyzed)
         except IntegrationError as exc:
             flash(f"{exc} Se guardaron las ofertas con el orden de los filtros.")
         found = [job for job in found if job.get("search_related", True)]
         if meta.get("unavailable"):
-            flash("Algunas bolsas oficiales no respondieron. Se usaron las fuentes disponibles.")
+            flash("Algunas fuentes no respondieron por completo. Se usaron las disponibles.")
     run_id = uuid4().hex
     with edit_state() as current:
         records = [record for item in found if (record := upsert(current, item, ""))]

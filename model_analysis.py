@@ -51,7 +51,7 @@ def professional_choices(profile):
 
 def listing_context(job):
     description = job.get("description", "")
-    excerpt = description if len(description) <= 920 else description[:570] + "\n…\n" + description[-350:]
+    excerpt = description if len(description) <= 2400 else description[:1500] + "\n…\n" + description[-900:]
     return {"cargo": job["title"][:180], "modalidad": job["mode"], "lugar": job["location"][:200],
             "seniority": job["seniority"], "descripcion": excerpt,
             "requisitos": [item["text"][:120] for item in job.get("requirements", [])[:3]]}

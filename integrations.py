@@ -26,6 +26,10 @@ OFFICIAL_SOURCES = {
     "boards.greenhouse.io": "",
     "job-boards.greenhouse.io": "",
     "job-boards.eu.greenhouse.io": "",
+    "apply.workable.com": "/j/",
+    "careers.switchsoftware.io": "/jobs/",
+    "mercadolibre.eightfold.ai": "/careers/job/",
+    "careers.cookunity.com": "/open-roles",
 }
 ATS_JOB_PATHS = {
     "jobs.ashbyhq.com": r"/[\w.-]+/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:/application)?",
@@ -160,6 +164,15 @@ def official_job_url(value):
             return False
     except ValueError:
         return False
+    if host == "careers.cookunity.com":
+        from urllib.parse import parse_qs
+        return parsed.path.rstrip("/") == "/open-roles" and len(parse_qs(parsed.query).get("gh_jid", [])) == 1 and parse_qs(parsed.query)["gh_jid"][0].isdigit()
+    if host == "apply.workable.com":
+        return bool(re.fullmatch(r"/j/[a-zA-Z0-9]+", parsed.path.rstrip("/")))
+    if host == "careers.switchsoftware.io":
+        return bool(re.fullmatch(r"/jobs/[0-9]+(?:-[\w-]+)?", parsed.path.rstrip("/")))
+    if host == "mercadolibre.eightfold.ai":
+        return bool(re.fullmatch(r"/careers/job/[0-9]+", parsed.path.rstrip("/")))
     if host in ATS_JOB_PATHS:
         return bool(re.fullmatch(ATS_JOB_PATHS[host], parsed.path.rstrip("/"), re.IGNORECASE))
     if host not in OFFICIAL_SOURCES or not parsed.path.strip("/"):

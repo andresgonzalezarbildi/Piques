@@ -29,7 +29,7 @@ OFFER_FIELDS = ("title", "company", "url", "apply_url", "source", "sources", "lo
                 "date", "onsite_days", "seniority", "inferred", "reason", "status", "salary", "salary_type",
                 "salary_value", "currency", "salary_source", "requirements", "tags", "tag_reason", "kind", "description",
                 "demo", "rubros", "interest", "note", "draft")
-EXTRA_OFFER_FIELDS = ("tip", "deadline", "deadline_time", "contact_email", "mail_subject", "ai_score", "ai_reason", "ai_criteria")
+EXTRA_OFFER_FIELDS = ("tip", "deadline", "deadline_time", "contact_email", "mail_subject", "ai_score", "ai_reason", "ai_criteria", "discovery_score")
 PROFILE_FIELDS = tuple(default_state()["profile"])
 SHEETS = {
     "Perfil": ("profile", [(k, k) for k in PROFILE_FIELDS]),
@@ -37,7 +37,7 @@ SHEETS = {
     "Ofertas": ("jobs", [(k, k) for k in OFFER_FIELDS + EXTRA_OFFER_FIELDS]),
     "Networking": ("contacts", CONTACT_FIELDS),
     "Postulaciones": ("applications", [*APPLICATION_FIELDS, ("offer_id", "ID de oferta")]),
-    "Historial": ("runs", [(k, k) for k in ("at", "model", "version", "filters", "prompt", "queries", "sources", "results", "suggestions")]),
+    "Historial": ("runs", [(k, k) for k in ("at", "model", "version", "filters", "prompt", "queries", "sources", "results", "suggestions", "source_report", "query_limited", "discovered", "analyzed")]),
     "Preferencias": ("preferences", [("settings", "Configuración")]),
 }
 JSON_PREFIX = "piques-json:"
@@ -156,7 +156,7 @@ def import_backup(workbook):
             continue
         rows = iter(workbook[title].iter_rows(max_col=len(fields) + 1, values_only=True))
         header = list(next(rows, ()))
-        optional = EXTRA_OFFER_FIELDS if key == "jobs" else ("seniority", "work_mode", "date_from", "date_to", "priority", "search_rubros") if key == "profile" else ()
+        optional = EXTRA_OFFER_FIELDS if key == "jobs" else ("seniority", "work_mode", "date_from", "date_to", "priority", "search_rubros") if key == "profile" else ("source_report", "query_limited", "discovered", "analyzed") if key == "runs" else ()
         if "ID" not in header or any(label not in header for field, label in fields if field not in optional):
             raise ValueError(f"Faltan encabezados en {title}.")
         positions = [(field, header.index(label)) for field, label in fields if label in header]
@@ -197,8 +197,10 @@ def import_backup(workbook):
                 record["sources"] = [link for item in record["sources"] if (link := safe_url(item))]
                 record["draft"] = record["draft"] if isinstance(record["draft"], dict) else {}
                 for field in ("title", "company", "location", "date", "mode", "seniority", "interest", "currency", *EXTRA_OFFER_FIELDS):
-                    if field not in {"ai_score", "ai_criteria"}:
+                    if field not in {"ai_score", "ai_criteria", "discovery_score"}:
                         record[field] = string(record.get(field))
+                local_score = record.get("discovery_score")
+                record["discovery_score"] = local_score if type(local_score) is int and 0 <= local_score <= 100 else None
                 record["ai_criteria"] = match_breakdown(record.get("ai_criteria"))
                 score = record.get("ai_score")
                 record["ai_score"] = (ai_match_score(record["ai_criteria"]) if record["ai_criteria"]

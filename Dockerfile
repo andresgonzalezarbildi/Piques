@@ -4,7 +4,7 @@ ENV PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py domain.py integrations.py mailer.py tracking.py profile_catalog.py job_feeds.py model_analysis.py text_content.py ./
+COPY app.py domain.py integrations.py mailer.py tracking.py profile_catalog.py job_feeds.py portal_search.py model_analysis.py text_content.py ./
 COPY static static
 COPY templates templates
 RUN mkdir -p /app/instance && chown 10001:10001 /app/instance
