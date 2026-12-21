@@ -8,9 +8,9 @@ I built Piques to keep job listings, application drafts and networking contacts 
 
 ## How It's Made
 
-**Tech used:** Python, Flask, Jinja, HTML, CSS, Vanilla JavaScript, Google OAuth, Google Drive API, Ashby, Lever, Groq, openpyxl
+**Tech used:** Python, Flask, Jinja, HTML, CSS, Vanilla JavaScript, Google OAuth, Google Drive API, JobSpy, Ashby, Lever, Greenhouse, Groq, openpyxl
 
-Flask reads public Ashby and Lever job boards, filters their official listings against the search and saves the results automatically. A server-side language model can review leading and adjacent roles, explain the fit and suggest a next step. User-defined categories guide this analysis without requiring an exact category match. Google sign-in connects each user to their own JSON workspace in Drive. The demo uses fictional listings.
+Flask searches public Ashby, Lever and Greenhouse boards, FING calls, and JobSpy (Indeed and LinkedIn in Uruguay), normalizes and deduplicates listings, ranks them against the profile, and saves results automatically. A server-side language model can review leading and adjacent roles, explain the fit and suggest a next step. User-defined categories guide this analysis without requiring an exact category match. Google sign-in connects each user to their own JSON workspace in Drive. The demo uses fictional listings.
 
 The listings show the source, workplace arrangement, location and any published closing date. Each card includes an actionable tip based on the listing and available profile information. The interface uses custom CSS, a midnight blue and porcelain palette with vermilion actions, and locally hosted Plus Jakarta Sans and Inter fonts.
 
@@ -54,7 +54,7 @@ The Blueprint creates a single **Free** Docker web service from `main`. It gener
 1. In Google Cloud, enable the Google Drive API and create a Web OAuth client. If the consent screen is in testing mode, add the Google account you plan to use as a test user.
 2. Open the Render link, connect your GitHub account, and supply `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in Render's environment settings.
 3. Copy the HTTPS URL assigned by Render. In the Google OAuth client, add that exact URL followed by `/oauth/callback` under **Authorized redirect URIs**. The app uses Render's public URL automatically. Set `PUBLIC_URL` explicitly when using a different public origin.
-4. Open the Render URL and sign in with Google. The app can search the configured company boards and save results in Drive immediately. **Abrir Google** is available for a wider search on selected official sites.
+4. Open the Render URL and sign in with Google. The app can search the configured company boards and JobSpy and save results in Drive immediately. **Abrir Google** is available for a wider search on selected official sites.
 
 ### Enable AI evaluation
 
@@ -73,3 +73,13 @@ The site's `netlify.toml` builds a sample-data preview from `main`. Once the Fla
 **Current status** — The responsive demo and workbook round-trips were exercised locally. The Google integrations were tested with simulated API responses and require your own configuration for live use.
 
 [Google OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server) · [Groq rate limits](https://console.groq.com/docs/rate-limits) · [Gmail sending guide](https://developers.google.com/workspace/gmail/api/guides/sending)
+
+## Uruguay discovery engine
+
+- [JobSpy](https://github.com/speedyapply/JobSpy) (MIT, tested version 1.5.0) searches Indeed Uruguay and LinkedIn using up to six country/city queries derived from selected roles, groups and skills. LinkedIn is limited to two queries; a provider that reports an error is not queried again in the same run. There is no API key, login, proxy rotation or automated application. Set `PIQUES_JOBSPY_ENABLED=0` to disable portal discovery.
+- Public Ashby, Lever and Greenhouse feeds are scanned independently; FING calls are read from their official public listing with closing dates. FING calls without a documented publication date are excluded when a publication-date range is specified. Greenhouse publication dates use `first_published`, not `updated_at`.
+- Results use original listing URLs and known official individual-job URLs when supplied by the portal. Portal-only discoveries stay **Sin verificar**; the app does not claim the underlying vacancy is still open. No automatic visits to arbitrary external apply links. Explicit geographic conflicts are discarded; unknown eligibility remains visible.
+- The local shortlist ranks up to 32 related listings and keeps up to four adjacent roles for the model to reconsider. If configured, Groq reviews up to 16 candidates with structured profile preferences (not the CV or Google credentials). The remaining related listings are kept even if model quota is exhausted.
+- The search history includes counts/status per source and the actual terms sent. Recent coverage is bounded by provider limits and the six-query budget; a search is not exhaustive. The Google Drive workspace schema and OAuth/session flow remain unchanged.
+
+References: [Career Ops](https://github.com/career-ops-hq/career-ops) and [Job Assistant AI](https://github.com/AndyV01/job-assistant-ai) inspired the split between deterministic discovery and profile-based analysis. No code from those two projects is copied.

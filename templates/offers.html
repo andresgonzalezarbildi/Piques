@@ -18,7 +18,7 @@
     <p>Explorá ofertas ficticias y probá los filtros. Para buscar vacantes reales, Piques usa su servidor Flask.</p>
     <a class="button accent" href="#results-title">Ver ofertas de ejemplo <span class="arrow" aria-hidden="true"></span></a>
     {% else %}
-    <p>Piques usa el perfil que guardaste para encontrar ofertas afines en fuentes oficiales.</p>
+    <p>Piques usa el perfil que guardaste para encontrar ofertas afines en bolsas laborales y portales de empresas.</p>
     <div class="actions offer-actions">
       {% if preferences.roles or preferences.skills or preferences.groups %}
         <form method="post" action="{{ url_for('search') }}" data-busy>{{ token() }}<button class="button accent" data-progress="Actualizando…">Actualizar ofertas</button></form>
@@ -42,6 +42,13 @@
             <p class="fine">{{ criteria.locations|join(', ') or criteria.countries|join(', ') or 'Cualquier ubicación' }} · {{ criteria.work_modes|join(', ') or 'Cualquier modalidad' }}{% if criteria.date_from %} · Desde {{ criteria.date_from }}{% endif %}{% if criteria.date_to %} · Hasta {{ criteria.date_to }}{% endif %}</p>
           {% else %}
             <p class="fine">{{ criteria.location or criteria.country or 'Cualquier ubicación' }} · {{ criteria.mode or (criteria.work_modes|default([])|join(', ')) or 'Cualquier modalidad' }} · Últimos {{ criteria.days }} días</p>
+          {% endif %}
+          {% if current_run.source_report %}
+            <details class="fine"><summary>Fuentes consultadas · {{ current_run.discovered|default(0) }} avisos únicos antes del filtro</summary>
+              <ul>{% for source in current_run.source_report %}<li>{{ source.source }} · {{ source.status }} · {{ source.count }} encontrados</li>{% endfor %}</ul>
+              {% if current_run.query_limited %}<p>Se priorizaron hasta seis consultas por búsqueda para evitar saturar los portales.</p>{% endif %}
+              <p>Los avisos de portales que no se confirmaron directamente se marcan como sin verificar. Los conteos pueden incluir coincidencias repetidas entre consultas.</p>
+            </details>
           {% endif %}
         </div>
         <a class="text-link" href="{{ url_for('offers', rubro=filters.get('rubro') or none) }}">Ver todas las guardadas</a>
@@ -98,9 +105,9 @@
           <p class="place"><strong>{{ job.mode }}</strong>{% if job.location %} · {{ job.location }}{% endif %}{% if job.mode == 'Híbrido' %} · {{ (job.onsite_days|string + ' días presenciales') if job.onsite_days is not none else 'días a confirmar' }}{% endif %}</p>
           <div class="quick-tip"><strong>El pique</strong><p>{{ job.tip }}</p></div>
           {% if job.closing %}<span class="tag amber deadline">{{ job.closing }}</span>{% endif %}
-          {% if job.tags or job.interest != 'Sin marcar' %}<div class="tags">{% for tag in job.tags %}<span class="tag amber">{{ tag }}</span>{% endfor %}{% if job.interest != 'Sin marcar' %}<span class="tag">{{ job.interest }}</span>{% endif %}</div>{% endif %}
+          {% if job.tags or job.interest != 'Sin marcar' or job.status == 'Sin verificar' %}<div class="tags">{% if job.status == 'Sin verificar' %}<span class="tag subtle">Sin verificar</span>{% endif %}{% for tag in job.tags %}<span class="tag amber">{{ tag }}</span>{% endfor %}{% if job.interest != 'Sin marcar' %}<span class="tag">{{ job.interest }}</span>{% endif %}</div>{% endif %}
           <footer class="card-foot">
-            <span class="fit" title="{{ 'Evaluación del modelo sobre las preferencias y el aviso' if job.ai_score is defined and job.ai_score is not none else 'Coincidencias textuales ponderadas con el perfil' }}">{{ (job.ai_score|string + '% encaje IA') if job.ai_score is defined and job.ai_score is not none else (job.match|string + '% encaje textual') if job.match is not none else 'Sin evaluación' }}</span>
+            <span class="fit" title="{{ 'Evaluación del modelo sobre las preferencias y el aviso' if job.ai_score is defined and job.ai_score is not none else 'Coincidencias textuales ponderadas con el perfil' }}">{{ (job.ai_score|string + '% encaje IA') if job.ai_score is defined and job.ai_score is not none else (job.match|string + '% encaje textual') if job.match is not none else 'Preseleccionada' if job.discovery_score is defined and job.discovery_score is not none else 'Sin evaluación' }}</span>
             <span class="salary-brief">{% if job.salary %}<strong>{{ job.salary }}</strong><small>{{ 'Sueldo publicado' if job.salary_type == 'Publicado' else ('Referencia de laudo' if job.salary_type == 'Laudo' else 'Estimación con fuente') }}</small>{% else %}<small>Sueldo sin dato</small>{% endif %}</span>
             <a href="{{ url_for('detail', identifier=job.id, run=filters.get('run') or none) }}" class="round-link" aria-label="Ver {{ job.title }}"><i class="arrow" aria-hidden="true"></i></a>
           </footer>

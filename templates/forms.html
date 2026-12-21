@@ -47,7 +47,7 @@
     {% if not google_ready %}<p class="fine">El acceso con Google se habilita al configurar la aplicación.</p>{% endif %}
   </section>
 {% elif page == 'profile' %}
-  {{ heading('Mi perfil','Al guardar, Piques busca en fuentes oficiales con tus preferencias. Podés volver y cambiarlas en cualquier momento.') }}
+  {{ heading('Mi perfil','Al guardar, Piques busca en bolsas laborales y portales de empresas con tus preferencias. Podés volver y cambiarlas en cualquier momento.') }}
   <form class="panel stack narrow" method="post" enctype="multipart/form-data" data-busy>{{ token() }}
     <div class="subsection">
       <h2>Currículum</h2>
@@ -150,7 +150,7 @@
         <div class="quick-tip detail-tip"><strong>El pique · Qué hacer ahora</strong><p>{{ tip }}</p></div>
       </section>
       <section class="panel stack">
-        <h2>Aviso de la empresa</h2>
+        <h2>Aviso publicado</h2>
         {% if job.inferred %}<p class="fine">Nivel estimado {{ job.inferred }}{% if job.reason %} · {{ job.reason }}{% endif %}</p>{% endif %}
         {% if job.tag_reason %}<p class="fine">{{ job.tag_reason }}</p>{% endif %}
         {% if checks %}
@@ -166,7 +166,7 @@
             {% else %}<p>{{ content }}</p>{% endif %}
           {% endfor %}
         </div>
-        {% elif not checks %}<p class="fine">La ficha no trajo la descripción. Consultá el aviso oficial cuando esté disponible.</p>{% endif %}
+        {% elif not checks %}<p class="fine">La ficha no trajo la descripción. Consultá el enlace original para confirmar los requisitos.</p>{% endif %}
       </section>
       {% if not g.static_preview %}
       <section class="panel stack">
@@ -194,7 +194,7 @@
       </dl>
       {% if not g.static_preview %}
       {% if job.apply_url and job.apply_url != job.url %}<a href="{{ job.apply_url }}" class="button dark" target="_blank" rel="noopener noreferrer">Ir a postularme <i class="arrow" aria-hidden="true"></i></a>{% endif %}
-      {% if job.url %}<a href="{{ job.url }}" class="button {{ 'secondary' if job.apply_url and job.apply_url != job.url else 'dark' }}" target="_blank" rel="noopener noreferrer">Abrir aviso oficial <i class="arrow" aria-hidden="true"></i></a>{% endif %}
+      {% if job.url %}<a href="{{ job.url }}" class="button {{ 'secondary' if job.apply_url and job.apply_url != job.url else 'dark' }}" target="_blank" rel="noopener noreferrer">{{ "Abrir aviso oficial" if job.status == "Abierta" else "Abrir aviso" }} <i class="arrow" aria-hidden="true"></i></a>{% endif %}
       <a class="button {{ 'dark' if job.contact_email else 'secondary' }}" href="{{ url_for('application_mail',identifier=job.id) }}">Preparar correo <i class="arrow" aria-hidden="true"></i></a>
       <form method="post">{{ token() }}<input type="hidden" name="action" value="track"><button class="button secondary">Guardar en Postulaciones</button><p class="fine">Crea un registro para que sigas el trámite.</p></form>
       <form class="stack" method="post">{{ token() }}<input type="hidden" name="action" value="save">

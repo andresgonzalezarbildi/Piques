@@ -3,14 +3,14 @@ import re
 import unicodedata
 from urllib.parse import urlsplit
 
-from integrations import link_id, safe_url, valid_email
+from integrations import canonical_link, link_id, safe_url, valid_email
 from text_content import model_text
 
 
 LEVELS = ["Trainee", "Junior", "Semi Senior", "Senior", "Lead", "Sin especificar"]
 MODES = ["Remoto", "Híbrido", "Presencial", "Sin indicar"]
 RULES = ["Priorizar", "Incluir", "Excluir"]
-DETAIL_TAGS = ["Republicada", "Aviso genérico", "Bolsa de talento", "Posible fraude"]
+DETAIL_TAGS = ["Republicada", "Aviso genérico", "Bolsa de talento", "Posible fraude", "Posible spam"]
 INTEREST = ["Sin marcar", "Me interesa", "Postulada", "Descartada"]
 
 
@@ -129,7 +129,23 @@ def upsert(state, raw, rubro):
     title, company = string("title"), string("company")
     if not title or not company:
         return None
+    # Preserve application IDs when a portal later exposes an official job URL.
+    if url and identifier not in state["jobs"]:
+        new_links = {canonical_link(link) for value in [url, raw.get("apply_url"), *(raw.get("sources") or [])]
+                     if (link := safe_url(value))}
+        for existing_id, existing in state["jobs"].items():
+            existing_links = {canonical_link(link) for value in [existing.get("url"), existing.get("apply_url"), *existing.get("sources", [])]
+                              if (link := safe_url(value))}
+            if new_links & existing_links:
+                identifier = existing_id
+                break
     previous = state["jobs"].get(identifier, {})
+    # Keep the employer link and description, without claiming current verification.
+    if previous.get("status") == "Abierta" and raw.get("status") == "Sin verificar":
+        raw = {**raw, "url": previous["url"], "apply_url": previous.get("apply_url", ""),
+               "description": previous.get("description") or raw.get("description", ""),
+               "requirements": previous.get("requirements") or raw.get("requirements", [])}
+        url = previous["url"]
     date_options = [value for value in (day(previous.get("date")), day(raw.get("date"))) if value]
     onsite = raw.get("onsite_days")
     amount = raw.get("salary_value")
@@ -148,7 +164,7 @@ def upsert(state, raw, rubro):
     job = {
         "id": identifier, "title": title, "company": company, "url": url, "apply_url": safe_url(raw.get("apply_url")),
         "source": "Ejemplo" if raw.get("demo") else urlsplit(url).hostname.removeprefix("www."),
-        "sources": list(dict.fromkeys([*previous.get("sources", []), *(link for item in sources if (link := safe_url(item)))]))[-12:],
+        "sources": list(dict.fromkeys([*previous.get("sources", []), *(link for item in [previous.get("url"), *sources] if (link := safe_url(item)))]))[-12:],
         "location": string("location"), "mode": choice(raw.get("mode"), MODES, "Sin indicar"),
         "eligibility": choice(raw.get("eligibility"), ["Compatible", "Por confirmar", "Incompatible"], "Por confirmar"),
         "date": str(min(date_options)) if date_options else "", "onsite_days": onsite if type(onsite) is int and 0 <= onsite <= 7 else None,
@@ -160,6 +176,7 @@ def upsert(state, raw, rubro):
         "tags": list(dict.fromkeys(tag for tag in tags if tag in DETAIL_TAGS)), "tag_reason": string("tag_reason", 600),
         "kind": string("kind"), "description": string("description", 12000), "demo": bool(raw.get("demo")),
         "ai_criteria": criteria,
+        "discovery_score": raw["discovery_score"] if type(raw.get("discovery_score")) is int and 0 <= raw["discovery_score"] <= 100 else previous.get("discovery_score"),
         "ai_score": ai_match_score(criteria),
         "ai_reason": string("ai_reason", 260),
         "tip": string("tip", 220) or previous.get("tip", ""),
