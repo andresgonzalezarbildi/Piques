@@ -72,19 +72,22 @@ def plan_queries(rules):
     adjacent = []
     if re.search(r"\b(ai|ia|ml|nlp|rpa|automation|automatizaci[oó]n|machine learning|inteligencia artificial|power automate|n8n|llm)\b", context):
         # Broad discovery finds newer titles that aren't exact role aliases.
-        adjacent.extend(["Forward Deployed AI", "AI", "Automation", "Business Analyst"])
+        adjacent.extend(["AI Business Consultant", "Forward Deployed AI", "AI", "Automation", "Business Analyst"])
     if re.search(r"\b(data|datos|etl|bi|analytics|sql)\b", context):
         adjacent.append("Data")
     uruguayan_cities = {norm(p) for p in LOCATIONS[:LOCATIONS.index("Buenos Aires")]}
     foreign_cities = {norm(p) for p in LOCATIONS[LOCATIONS.index("Buenos Aires"):]}
     local = [p for p in places if norm(p) in uruguayan_cities or
              ("uruguay" in countries and norm(p) not in foreign_cities | {"uruguay", "remoto desde uruguay", "latinoamerica"})]
-    candidates = [(term, "Uruguay") for term in terms[:3]]
+    candidates = [(term, "Uruguay") for term in terms[:2]]
     # Don't let an explicit city consume the national query for another role.
     if adjacent:
         candidates.append((adjacent[0], "Uruguay"))
     if len(adjacent) > 1:
         candidates.append((adjacent[1], "Uruguay"))
+    candidates.extend((term, "Uruguay") for term in terms[2:3])
+    if len(adjacent) > 2:
+        candidates.append((adjacent[2], "Uruguay"))
     if local:
         candidates.append((terms[0], f"{local[0]}, Uruguay"))
     # LinkedIn offers remote regional vacancies that aren't indexed under Uruguay.
@@ -92,7 +95,7 @@ def plan_queries(rules):
     if regional:
         candidates.append(((adjacent[0] if adjacent else terms[0]), "Latin America"))
     candidates.extend((term, "Uruguay") for term in terms[3:])
-    candidates.extend((term, "Uruguay") for term in adjacent[2:])
+    candidates.extend((term, "Uruguay") for term in adjacent[3:])
     candidates.extend((role, "Uruguay") for role in rules["roles"])
     candidates.extend((terms[0], f"{place}, Uruguay") for place in local[1:])
     candidates = list(dict.fromkeys(candidates))

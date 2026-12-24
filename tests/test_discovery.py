@@ -35,6 +35,7 @@ class DiscoveryTests(unittest.TestCase):
                                         skills=["Python", "SQL", "Machine Learning"]))
         self.assertIn(("AI", "Uruguay"), queries)
         self.assertIn(("Forward Deployed AI", "Uruguay"), queries)
+        self.assertIn(("AI Business Consultant", "Uruguay"), queries)
         self.assertIn(("Automation Analyst", "Uruguay"), queries)
 
     def test_individual_urls_and_evidence(self):
