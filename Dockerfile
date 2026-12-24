@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
@@ -12,4 +12,5 @@ USER 10001:10001
 
 ENV PORT=8000
 EXPOSE 8000
-CMD ["sh", "-c", "exec waitress-serve --listen=0.0.0.0:${PORT} app:app"]
+CMD ["sh", "-c", "exec waitress-serve --threads=3 --listen=0.0.0.0:${PORT} app:app"]
+

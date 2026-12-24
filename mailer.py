@@ -6,7 +6,6 @@ from io import BytesIO
 from pathlib import Path
 
 import requests
-from pypdf import PdfReader
 
 from integrations import IntegrationError, open_db, valid_email
 
@@ -29,6 +28,7 @@ def application_email(recipient, subject, body, upload, sender=""):
     if has_pdf:
         data = upload.read(8 * 1024 * 1024 + 1)
         try:
+            from pypdf import PdfReader
             if len(data) > 8 * 1024 * 1024 or not data.startswith(b"%PDF-") or not PdfReader(BytesIO(data)).pages:
                 raise ValueError()
         except Exception as error:
@@ -70,3 +70,4 @@ def send_with_gmail(instance, headers, message, offer_id):
         raise IntegrationError("Gmail no confirmó el envío. Revisá Enviados en Gmail.")
     with open_db(instance) as db:
         db.execute("UPDATE email_attempts SET status = 'sent' WHERE fingerprint = ?", (key,))
+

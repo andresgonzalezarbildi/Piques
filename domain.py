@@ -146,6 +146,9 @@ def upsert(state, raw, rubro):
                "description": previous.get("description") or raw.get("description", ""),
                "requirements": previous.get("requirements") or raw.get("requirements", [])}
         url = previous["url"]
+    if previous:
+        raw = {**raw, "description": raw.get("description") or previous.get("description", ""),
+               "requirements": raw.get("requirements") or previous.get("requirements", [])}
     date_options = [value for value in (day(previous.get("date")), day(raw.get("date"))) if value]
     onsite = raw.get("onsite_days")
     amount = raw.get("salary_value")
@@ -239,3 +242,4 @@ def closing_label(job, today):
         time = job.get("deadline_time")
         return f"Cierra hoy a las {time}" if time else "Cierra hoy"
     return f"Cierra el {deadline:%d/%m}"
+

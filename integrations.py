@@ -30,8 +30,10 @@ OFFICIAL_SOURCES = {
     "careers.switchsoftware.io": "/jobs/",
     "mercadolibre.eightfold.ai": "/careers/job/",
     "careers.cookunity.com": "/open-roles",
+    "talent.fullstack.com": "/jobs/",
 }
 ATS_JOB_PATHS = {
+    "talent.fullstack.com": r"/jobs/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",
     "jobs.ashbyhq.com": r"/[\w.-]+/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:/application)?",
     **{host: r"/[\w.-]+/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:/apply)?"
        for host in ("jobs.lever.co", "jobs.eu.lever.co")},
@@ -201,3 +203,4 @@ def canonical_link(value):
 
 def link_id(url):
     return hashlib.sha256(canonical_link(url).encode()).hexdigest()[:24]
+

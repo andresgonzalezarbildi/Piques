@@ -6,7 +6,7 @@ from domain import LEVELS, MODES, norm
 
 ROLE_GROUPS = {
     "dev": """Desarrollador de software|Desarrollador backend|Desarrollador frontend|Desarrollador full stack|Desarrollador web|Desarrollador móvil|Desarrollador Android|Desarrollador iOS|Desarrollador Python|Desarrollador Java|Desarrollador .NET|Desarrollador JavaScript|Desarrollador React|Desarrollador Angular|Desarrollador Node.js|Desarrollador PHP|Desarrollador Ruby|Desarrollador Go|Desarrollador WordPress|Desarrollador de videojuegos|Ingeniero de software|Arquitecto de software|Ingeniero DevOps|Ingeniero cloud|Ingeniero SRE|Ingeniero de plataforma|Administrador de sistemas|Administrador de redes|Administrador de bases de datos|Analista QA|QA Automation|Tester de software|Analista de ciberseguridad|Analista funcional|Analista de sistemas|Soporte técnico|Especialista en implementación|Analista de soporte|Diseñador UX/UI|Investigador UX|Diseñador de producto|Product Manager|Product Owner|Scrum Master|Project Manager""",
-    "data": """Analista de datos|Ingeniero de datos|Desarrollador ETL|Desarrollador BI|Analista BI|Analytics Engineer|Científico de datos|Ingeniero de machine learning|Especialista en inteligencia artificial|Analista de producto|Analista de fraude|Analista de riesgos|Analista estadístico|Analista de investigación|Analista de reporting|Analista de marketing|Analista de costos|Analista financiero|Analista de precios|Analista comercial|Analista contable|Analista de operaciones|Analista de logística|Analista de inventario|Analista de compras|Data Steward|Especialista en calidad de datos""",
+    "data": """Analista de datos|Ingeniero de datos|Desarrollador ETL|Desarrollador BI|Analista BI|Analytics Engineer|Científico de datos|Ingeniero de machine learning|Especialista en inteligencia artificial|Consultor de inteligencia artificial|Analista de producto|Analista de fraude|Analista de riesgos|Analista estadístico|Analista de investigación|Analista de reporting|Analista de marketing|Analista de costos|Analista financiero|Analista de precios|Analista comercial|Analista contable|Analista de operaciones|Analista de logística|Analista de inventario|Analista de compras|Data Steward|Especialista en calidad de datos""",
     "automation": """Analista de automatización|Desarrollador RPA|Consultor RPA|Analista de procesos|Especialista Power Platform|Desarrollador Power Automate|Desarrollador Power Apps|Consultor ERP|Consultor SAP|Analista de mejora continua|Analista de transformación digital|Analista BPM|Especialista en integraciones|Desarrollador de integraciones|Analista de back office|Asistente administrativo|Auxiliar administrativo|Administrativo contable|Auxiliar contable|Asistente de dirección|Asistente de recursos humanos|Especialista de selección|Recepcionista|Ejecutivo de cuentas|Ejecutivo comercial|Representante de ventas|Atención al cliente|Customer Success|Community Manager|Diseñador gráfico|Redactor de contenidos|Coordinador de operaciones|Coordinador logístico|Auxiliar de depósito|Encargado de depósito|Supervisor de producción|Inspector de calidad|Técnico electricista|Técnico de mantenimiento|Técnico industrial|Cajero|Vendedor|Repositor|Cocinero|Ayudante de cocina|Bartender|Mozo|Recepcionista de hotel|Agente de reservas|Supervisor de limpieza|Docente|Traductor""",
 }
 ROLES_BY_GROUP = {group: entries.split("|") for group, entries in ROLE_GROUPS.items()}
@@ -26,8 +26,9 @@ ROLE_ALIASES = {
     "Analista BI": ("BI Analyst", "Business Intelligence Analyst"),
     "Científico de datos": ("Data Scientist",),
     "Ingeniero de machine learning": ("Machine Learning Engineer", "ML Engineer"),
-    "Especialista en inteligencia artificial": ("AI Engineer", "Ingeniero de IA"),
-    "Analista de automatización": ("Automation Analyst", "Process Automation"),
+    "Especialista en inteligencia artificial": ("AI Engineer", "Ingeniero de IA", "Forward Deployed AI", "Applied AI"),
+    "Consultor de inteligencia artificial": ("AI Consultant", "Forward Deployed AI", "AI Business Consultant", "Business Consultant"),
+    "Analista de automatización": ("Automation Analyst", "Process Automation", "Workflow Optimization", "AI Implementation", "Forward Deployed AI"),
     "Desarrollador RPA": ("RPA Developer",),
     "Consultor RPA": ("RPA Consultant",),
     "Analista de procesos": ("Process Analyst", "Business Process Analyst"),
@@ -132,3 +133,4 @@ def location_matches(job, place):
         return False
     aliases = next((cities for department, cities in DEPARTMENT_CITIES.items() if norm(department) == place), ())
     return any(contains_term(location, value) for value in (place, *aliases))
+

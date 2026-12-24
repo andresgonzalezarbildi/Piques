@@ -264,15 +264,14 @@ def merge_postings(jobs):
 
 
 def discover_jobs(rules):
-    # Network discovery and the official board scans are independent.
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    # Keep the heavy portal subprocess separate from large ATS payloads.
+    with ThreadPoolExecutor(max_workers=3) as pool:
         board_futures = [pool.submit(fetch_board, board) for board in BOARDS]
-        portal_future = pool.submit(fetch_portals, rules, level_from_title)
         fing_future = pool.submit(fetch_fing) if not rules["countries"] or "uruguay" in map(norm, rules["countries"]) else None
         feeds = [future.result() for future in board_futures]
-        portal_rows, reports, queries, limited = portal_future.result()
         if fing_future:
             feeds.append(fing_future.result())
+    portal_rows, reports, queries, limited = fetch_portals(rules, level_from_title)
     sources = [endpoint for endpoint, rows in feeds if rows is not None]
     board_labels = [board[0] for board in BOARDS] + (["FING · Udelar"] if fing_future else [])
     reports = [{"source": label, "status": "No disponible" if rows is None else "Consultada" if rows else "Sin resultados",
@@ -287,19 +286,31 @@ def discover_jobs(rules):
     keywords -= {"analista", "desarrollador", "ingeniero", "asistente", "para", "con", "the", "and", "engineer", "developer", "analyst", "assistant", "consultant", "specialist", "manager"}
     start, end = day(rules["date_from"]), day(rules["date_to"])
     ranked = []
+    filtered = {"date": 0, "mode": 0, "location": 0, "generic": 0, "unknown_date": 0}
     for job in all_jobs:
         published = day(job["date"])
-        if (start or end) and (not published or (start and published < start) or (end and published > end)):
+        if published and ((start and published < start) or (end and published > end)):
+            filtered["date"] += 1
             continue
+        if not published and (start or end):
+            # Unknown dates are not fake dates. Keep them explicitly marked;
+            # many ATS feeds don't expose first publication at all.
+            filtered["unknown_date"] += 1
+            job["tags"] = list(dict.fromkeys([*job.get("tags", []), "Por revisar"]))
+            job["tag_reason"] = "Fecha de publicación no disponible; comprobá el rango en la fuente." + (" " + job["tag_reason"] if job.get("tag_reason") else "")
+
         if rules["work_modes"] and job["mode"] not in (*rules["work_modes"], "Sin indicar"):
+            filtered["mode"] += 1
             continue
         job["eligibility"] = geography(job, rules)
         if job["eligibility"] == "Incompatible":
+            filtered["location"] += 1
             continue
         title = norm(job["title"])
         body = " ".join(norm(job["description"]).split())
         combined = f"{title} {body}"
         if any(term in title for term in TALENT_POOLS):
+            filtered["generic"] += 1
             continue
         title_hit = any(contains_term(title, role) for role in roles)
         matching_skills = [skill for skill in rules["skills"] if contains_term(combined, skill)]
@@ -336,5 +347,6 @@ def discover_jobs(rules):
     candidates = [*related, *portal_additional, *other_adjacent]
     meta = {"prompt": "", "version": 2, "queries": queries, "sources": sources, "suggestions": "",
             "model": "Fuentes oficiales + JobSpy", "source_report": reports, "query_limited": limited,
-            "discovered": len(all_jobs), "unavailable": sum(report["status"] in ("No disponible", "Parcial") for report in reports)}
+            "discovered": len(all_jobs), "filtered": filtered, "unavailable": sum(report["status"] in ("No disponible", "Parcial") for report in reports)}
     return candidates, meta
+

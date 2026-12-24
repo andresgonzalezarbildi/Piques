@@ -4,9 +4,6 @@ from io import BytesIO
 import json
 from zipfile import BadZipFile, ZipFile
 
-from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
 
 from domain import ai_match_score, match_breakdown, LEVELS, RULES, default_state
 from integrations import safe_url, valid_email
@@ -37,7 +34,7 @@ SHEETS = {
     "Ofertas": ("jobs", [(k, k) for k in OFFER_FIELDS + EXTRA_OFFER_FIELDS]),
     "Networking": ("contacts", CONTACT_FIELDS),
     "Postulaciones": ("applications", [*APPLICATION_FIELDS, ("offer_id", "ID de oferta")]),
-    "Historial": ("runs", [(k, k) for k in ("at", "model", "version", "filters", "prompt", "queries", "sources", "results", "suggestions", "source_report", "query_limited", "discovered", "analyzed")]),
+    "Historial": ("runs", [(k, k) for k in ("at", "model", "version", "filters", "prompt", "queries", "sources", "results", "suggestions", "source_report", "query_limited", "discovered", "analyzed", "filtered")]),
     "Preferencias": ("preferences", [("settings", "Configuración")]),
 }
 JSON_PREFIX = "piques-json:"
@@ -47,6 +44,9 @@ LEGACY_PREFIXES = ("rumbo-json:", "rumbo-text:", "rumbo-long:")
 
 
 def write_excel(state):
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
     workbook = Workbook()
     start = workbook.active
     start.title = "Piques"
@@ -109,6 +109,7 @@ def string(value):
 
 
 def read_excel(source):
+    from openpyxl import load_workbook
     try:
         with ZipFile(source) as archive:
             if sum(item.file_size for item in archive.infolist()) > 60 * 1024 * 1024:
@@ -156,7 +157,7 @@ def import_backup(workbook):
             continue
         rows = iter(workbook[title].iter_rows(max_col=len(fields) + 1, values_only=True))
         header = list(next(rows, ()))
-        optional = EXTRA_OFFER_FIELDS if key == "jobs" else ("seniority", "work_mode", "date_from", "date_to", "priority", "search_rubros") if key == "profile" else ("source_report", "query_limited", "discovered", "analyzed") if key == "runs" else ()
+        optional = EXTRA_OFFER_FIELDS if key == "jobs" else ("seniority", "work_mode", "date_from", "date_to", "priority", "search_rubros") if key == "profile" else ("source_report", "query_limited", "discovered", "analyzed", "filtered") if key == "runs" else ()
         if "ID" not in header or any(label not in header for field, label in fields if field not in optional):
             raise ValueError(f"Faltan encabezados en {title}.")
         positions = [(field, header.index(label)) for field, label in fields if label in header]
@@ -254,3 +255,4 @@ def import_networking(workbook):
     if not result:
         raise ValueError("Usá un respaldo de Piques o la plantilla con las pestañas Networking y HITLIST.")
     return result
+

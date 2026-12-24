@@ -7,4 +7,6 @@ openpyxl>=3.1,<4
 tzdata>=2025.1
 cryptography>=46,<49
 
+beautifulsoup4>=4,<5
 python-jobspy==1.5.0
+

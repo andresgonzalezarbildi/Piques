@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import re
 import secrets
-from threading import RLock
+from threading import Lock, RLock
 from urllib.parse import urlencode
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -17,7 +17,6 @@ from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 from cryptography.fernet import Fernet, InvalidToken
 from flask import Flask, abort, flash, g, redirect, render_template, request, send_file, session, url_for
-from pypdf import PdfReader
 
 from domain import ENCAJE_CRITERIA, ENCAJE_STATUS, LEVELS, MODES, RULES, DETAIL_TAGS, INTEREST, match_breakdown, assess, choice, day, default_state, demo_jobs, norm, offer_tip, closing_label, upsert
 from integrations import DRIVE_SCOPE, DriveStore, GoogleSessionExpired, IntegrationError, ask_google, drive_token, official_search_sites, remove_token, safe_url, save_token, token_request
@@ -31,6 +30,7 @@ from tracking import CONTACT_FIELDS, APPLICATION_FIELDS, read_excel, write_excel
 
 load_dotenv()
 app = Flask(__name__, instance_path=os.getenv("PIQUES_INSTANCE_PATH") or None)
+app.logger.setLevel("INFO")
 instance = Path(app.instance_path)
 instance.mkdir(mode=0o700, parents=True, exist_ok=True)
 
@@ -57,6 +57,7 @@ app.config.update(SECRET_KEY=os.getenv("SECRET_KEY") or local_secret(), MAX_CONT
 app.config["PIQUES_ALLOW_DEMO"] = os.getenv("PIQUES_ALLOW_DEMO", "1") == "1"
 app.config["PIQUES_GMAIL_SEND"] = os.getenv("PIQUES_GMAIL_SEND", "0") == "1"
 lock = RLock()
+search_lock = Lock()
 
 def google_session_cipher():
     key = hmac.digest(app.secret_key.encode(), b"piques:google-refresh-cookie:v1", "sha256")
@@ -339,7 +340,9 @@ def search():
     if not (config["roles"] or config["skills"] or config["groups"]):
         flash("Elegí al menos un cargo, una habilidad o un rubro para buscar.")
         return redirect(url_for("profile", _anchor="preferencias"), code=303)
-    return run_search(state, config)
+    professional_profile = state["profile"]
+    del state
+    return run_search(professional_profile, config)
 
 
 def profile_search(state):
@@ -354,7 +357,51 @@ def profile_search(state):
             "date_from": profile.get("date_from", ""), "date_to": profile.get("date_to", "")}
 
 
-def run_search(state, config):
+def memory_stats():
+    # Linux/Render: current RSS and memory usage for the whole container.
+    stats = {}
+    try:
+        for line in Path("/proc/self/status").read_text().splitlines():
+            if line.startswith("VmRSS:"):
+                stats["rss_mib"] = round(int(line.split()[1]) / 1024, 1)
+                break
+    except (OSError, ValueError, IndexError):
+        pass
+    for path in ("/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory/memory.usage_in_bytes"):
+        try:
+            stats["container_mib"] = round(int(Path(path).read_text()) / 1024**2, 1)
+            break
+        except (OSError, ValueError):
+            pass
+    try:
+        import resource
+        stats["child_peak_rss_mib"] = round(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024, 1)
+    except ImportError:
+        pass
+    return stats
+
+
+def compact_result(record):
+    # History is a list of references, not another copy of every description.
+    return {key: record[key] for key in ("id", "title", "company", "url", "date", "discovery_score", "ai_score") if key in record}
+
+
+def run_search(professional_profile, config):
+    if not search_lock.acquire(blocking=False):
+        flash("Ya hay una búsqueda en curso. Esperá a que termine antes de volver a buscar.")
+        return redirect(url_for("offers"), code=303)
+    try:
+        # Reload under edit_state when results are saved; avoid retaining
+        # the previous Drive JSON during the portal scan.
+        g.pop("state", None)
+        app.logger.info("Search started %s", memory_stats())
+        return perform_search(professional_profile, config)
+    finally:
+        app.logger.info("Search finished %s", memory_stats())
+        search_lock.release()
+
+
+def perform_search(professional_profile, config):
     if session["mode"] == "demo":
         found = [{**job, "rubros": [group]} for group in config["groups"] or ("dev", "data", "automation")
                  for job in demo_jobs(group)
@@ -381,7 +428,7 @@ def run_search(state, config):
             analyzed = 0
             for offset in range(0, len(shortlist), 8):
                 try:
-                    analyzed += evaluate_jobs(app.config, shortlist[offset:offset+8], state["profile"], config)
+                    analyzed += evaluate_jobs(app.config, shortlist[offset:offset+8], professional_profile, config)
                 except IntegrationError as exc:
                     flash(f"{exc} Se conservó la preselección de las ofertas no evaluadas.")
                     break
@@ -401,7 +448,7 @@ def run_search(state, config):
     with edit_state() as current:
         records = [record for item in found if (record := upsert(current, item, ""))]
         current["runs"].append({"id": run_id, "at": now().isoformat(), "filters": config, **meta,
-                                "results": [{k: v for k, v in record.items() if k not in {"note", "draft", "interest"}} for record in records]})
+                                "results": [compact_result(record) for record in records]})
     flash(f"Se guardó la búsqueda con {len(records)} ofertas." if records else "Se guardó la búsqueda. No se encontraron ofertas afines en las fuentes consultadas.")
     return redirect(url_for("offers", run=run_id), code=303)
 
@@ -462,6 +509,7 @@ def profile():
     if file and file.filename:
         try:
             if file.filename.lower().endswith(".pdf"):
+                from pypdf import PdfReader
                 document = PdfReader(file.stream)
                 values["cv"] = "\n".join(page.extract_text() or "" for page in document.pages[:20])[:22000].strip()
             elif file.filename.lower().endswith(".txt"):
@@ -506,7 +554,9 @@ def profile():
     flash("Perfil guardado.")
     config = profile_search(current)
     if config["roles"] or config["skills"] or config["groups"]:
-        return run_search(current, config)
+        professional_profile = current["profile"]
+        del current, state
+        return run_search(professional_profile, config)
     flash("Elegí un cargo, una habilidad o un rubro para empezar a buscar.")
     return redirect(url_for("profile", _anchor="preferencias"), code=303)
 
@@ -667,3 +717,4 @@ def excel():
 
 if __name__ == "__main__":
     app.run(port=5000)
+

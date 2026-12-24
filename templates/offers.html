@@ -54,8 +54,12 @@
           {% endif %}
           {% if current_run.source_report %}
             <details class="fine"><summary>Fuentes consultadas · {{ current_run.discovered|default(0) }} avisos únicos antes del filtro</summary>
-              <ul>{% for source in current_run.source_report %}<li>{{ source.source }} · {{ source.status }} · {{ source.count }} encontrados</li>{% endfor %}</ul>
-              {% if current_run.query_limited %}<p>Se priorizaron hasta seis consultas por búsqueda para evitar saturar los portales.</p>{% endif %}
+              <ul>{% for source in current_run.source_report %}<li>{{ source.source }} · {{ source.status }} · {{ source.count }} encontrados{% if source.attempts is defined %} · {{ source.attempts }} consultas{% endif %}</li>{% endfor %}</ul>
+              {% if current_run.query_limited %}<p>La búsqueda de portales alcanzó el límite de consultas o de tiempo. Los resultados son parciales.</p>{% endif %}
+              {% if current_run.filtered %}
+              <p>Descartados: {{ current_run.filtered.date }} por fecha, {{ current_run.filtered.mode }} por modalidad, {{ current_run.filtered.location }} por ubicación. {{ current_run.filtered.unknown_date }} sin fecha informada (para revisar).</p>
+              {% endif %}
+              {% if current_run.queries %}<details><summary>Consultas realizadas</summary><ul>{% for query in current_run.queries %}<li>{{ query.term }} · {{ query.location }} · {{ query.sites|join(', ') }}{% if 'linkedin' in query.sites %} · <a class="text-link" href="https://www.linkedin.com/jobs/search/?keywords={{ query.term|urlencode }}&amp;location={{ query.location|urlencode }}" target="_blank" rel="noopener noreferrer">Abrir en LinkedIn</a>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
               <p>Los avisos de portales que no se confirmaron directamente se marcan como sin verificar. Los conteos pueden incluir coincidencias repetidas entre consultas.</p>
             </details>
           {% endif %}
@@ -147,3 +151,4 @@
     {% endif %}
   </section>
 {% endblock %}
+
